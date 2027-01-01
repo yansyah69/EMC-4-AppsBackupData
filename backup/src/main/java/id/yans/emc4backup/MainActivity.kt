@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,8 +60,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val controller = remember {
                 ThemeController(
-                    ColorSchemeMode.Light,
-                    keyColor = Color(0xFF0E8A84)
+                    ColorSchemeMode.Dark,
+                    keyColor = Color(0xFF3DDCFF)
                 )
             }
             CompositionLocalProvider(
@@ -67,7 +69,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 MiuixTheme(controller = controller) {
                     FoundBackground {
-                        BackupRoot(onNeedNotifyPermission = { requestNotifyPermission() })
+                        Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                            BackupRoot(onNeedNotifyPermission = { requestNotifyPermission() })
+                        }
                     }
                 }
             }

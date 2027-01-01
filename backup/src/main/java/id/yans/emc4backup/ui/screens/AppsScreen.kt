@@ -153,7 +153,7 @@ fun AppsScreen(
                     selected.isEmpty() -> "Pilih aplikasi dulu"
                     else -> "Lanjut · ${selected.size}"
                 },
-                color = if (enabled) FoundSubColors.Background else FoundSubColors.Muted,
+                color = if (enabled) FoundSubColors.OnAccent else FoundSubColors.Muted,
                 fontWeight = FontWeight.Medium
             )
         }
