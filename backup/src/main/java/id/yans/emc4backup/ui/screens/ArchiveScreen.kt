@@ -21,11 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.yans.emc4backup.data.BackupArchive
 import id.yans.emc4backup.data.JobProgress
-import id.yans.emc4backup.ui.FoundHeader
 import id.yans.emc4backup.ui.FoundPanel
 import id.yans.emc4backup.ui.FoundSubColors
+import id.yans.emc4backup.ui.FoundTopBar
 import id.yans.emc4backup.ui.components.AppIcon
 import id.yans.emc4backup.ui.components.JobBanner
 import top.yukonga.miuix.kmp.basic.Button
@@ -40,6 +41,7 @@ fun ArchiveScreen(
     archives: List<BackupArchive>,
     jobRunning: Boolean,
     progress: JobProgress,
+    onBack: () -> Unit,
     onRestore: (BackupArchive, List<String>) -> Unit,
     onDelete: (BackupArchive) -> Unit,
     onRefresh: () -> Unit
@@ -47,34 +49,28 @@ fun ArchiveScreen(
     var pendingRestore by remember { mutableStateOf<BackupArchive?>(null) }
     var pendingDelete by remember { mutableStateOf<BackupArchive?>(null) }
     val restoreSummary = pendingRestore?.let {
-        "Data ${it.appCount} aplikasi akan dikembalikan. Aplikasi dihentikan dulu agar sesi login dan database tetap utuh."
+        "Data ${it.appCount} aplikasi akan dikembalikan. Aplikasi dihentikan dulu agar sesi login tetap utuh."
     } ?: "Data aplikasi akan dikembalikan dari arsip ini."
     val deleteSummary = pendingDelete?.id ?: "Arsip ini akan dihapus."
 
     Column(modifier = modifier.fillMaxSize()) {
-        FoundHeader(
-            title = "Arsip",
+        FoundTopBar(
+            title = "Restore",
             subtitle = "${archives.size} cadangan tersimpan",
+            onBack = onBack,
             trailing = { TextButton(text = "Muat", onClick = onRefresh) }
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
         ) {
             item { JobBanner(progress = progress, onDismiss = {}) }
             if (archives.isEmpty()) {
                 item {
-                    FoundPanel(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Text("Belum ada arsip", color = FoundSubColors.Text)
+                    FoundPanel(modifier = Modifier.fillMaxWidth()) {
+                        Text("Belum ada arsip", color = FoundSubColors.Text, fontSize = 18.sp)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Hasil backup Found Sub tersimpan di perangkat ini.",
-                            color = FoundSubColors.Muted
-                        )
+                        Text("Hasil backup Found Sub tersimpan di perangkat ini.", color = FoundSubColors.Muted)
                     }
                 }
             }
@@ -82,7 +78,8 @@ fun ArchiveScreen(
                 FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(vertical = 6.dp),
+                    color = FoundSubColors.CardSoft
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -90,18 +87,10 @@ fun ArchiveScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(formatTime(archive.createdAt), color = FoundSubColors.Text)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = archive.id,
-                                color = FoundSubColors.Muted,
-                                maxLines = 1
-                            )
+                            Text(formatTime(archive.createdAt), color = FoundSubColors.Text, fontSize = 18.sp)
+                            Text(archive.id, color = FoundSubColors.Muted, maxLines = 1)
                         }
-                        Text(
-                            text = formatBytes(archive.bytes),
-                            color = FoundSubColors.Cyan
-                        )
+                        Text(formatBytes(archive.bytes), color = FoundSubColors.Accent)
                     }
                     Spacer(Modifier.height(12.dp))
                     if (archive.apps.isNotEmpty()) {
@@ -110,22 +99,15 @@ fun ArchiveScreen(
                                 AppIcon(
                                     packageName = app.packageName,
                                     labelHint = app.label.ifBlank { app.packageName },
-                                    size = 40.dp
+                                    size = 36.dp
                                 )
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = archive.apps.joinToString(", ") {
-                                it.label.ifBlank { it.packageName }
-                            },
+                            text = archive.apps.joinToString(", ") { it.label.ifBlank { it.packageName } },
                             color = FoundSubColors.Muted,
                             maxLines = 2
-                        )
-                    } else {
-                        Text(
-                            text = "${archive.appCount} aplikasi",
-                            color = FoundSubColors.Muted
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -154,20 +136,14 @@ fun ArchiveScreen(
         onDismissRequest = { pendingRestore = null }
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(
-                text = "Batal",
-                onClick = { pendingRestore = null },
-                modifier = Modifier.weight(1f)
-            )
+            TextButton(text = "Batal", onClick = { pendingRestore = null }, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(4.dp))
             TextButton(
                 text = "Restore",
                 onClick = {
                     val archive = pendingRestore
                     pendingRestore = null
-                    if (archive != null) {
-                        onRestore(archive, archive.apps.map { it.packageName })
-                    }
+                    if (archive != null) onRestore(archive, archive.apps.map { it.packageName })
                 },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary()
@@ -182,11 +158,7 @@ fun ArchiveScreen(
         onDismissRequest = { pendingDelete = null }
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(
-                text = "Batal",
-                onClick = { pendingDelete = null },
-                modifier = Modifier.weight(1f)
-            )
+            TextButton(text = "Batal", onClick = { pendingDelete = null }, modifier = Modifier.weight(1f))
             TextButton(
                 text = "Hapus",
                 onClick = {

@@ -21,17 +21,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.yans.emc4backup.BuildConfig
 import id.yans.emc4backup.data.BackupArchive
 import id.yans.emc4backup.data.JobProgress
 import id.yans.emc4backup.data.ProbeStatus
-import id.yans.emc4backup.ui.FoundHeader
 import id.yans.emc4backup.ui.FoundPanel
 import id.yans.emc4backup.ui.FoundSubColors
+import id.yans.emc4backup.ui.FoundTopBar
 import id.yans.emc4backup.ui.components.AppIcon
 import id.yans.emc4backup.ui.components.JobBanner
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,111 +48,155 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenArchive: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDismissResult: () -> Unit
 ) {
     val last = archives.firstOrNull()
     val ready = probe.root && probe.arm64 && probe.tarReady
 
     Column(modifier = modifier.fillMaxSize()) {
-        FoundHeader(
+        FoundTopBar(
             title = "Found Sub",
-            subtitle = if (ready) "Cadangan data aplikasi, siap dipakai" else "Menunggu root ARM64"
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(FoundSubColors.AccentSoft)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = BuildConfig.VERSION_NAME,
+                            color = FoundSubColors.Accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("⚙", color = FoundSubColors.Text, fontSize = 20.sp)
+                    }
+                }
+            }
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
         ) {
             item { JobBanner(progress = progress, onDismiss = onDismissResult) }
-
+            item {
+                Text(
+                    text = "Ringkasan",
+                    color = FoundSubColors.Text,
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+                )
+            }
+            item {
+                FoundPanel(modifier = Modifier.fillMaxWidth()) {
+                    Text("Backup terakhir", color = FoundSubColors.Muted, fontSize = 14.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (last == null) "Belum ada" else formatTime(last.createdAt),
+                        color = FoundSubColors.Text,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (last == null) {
+                            "Pilih aplikasi, lalu jalankan backup."
+                        } else {
+                            "${last.appCount} aplikasi · ${formatBytes(last.bytes)}"
+                        },
+                        color = FoundSubColors.Muted,
+                        fontSize = 13.sp
+                    )
+                    if (last != null && last.apps.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            last.apps.take(6).forEach { app ->
+                                AppIcon(
+                                    packageName = app.packageName,
+                                    labelHint = app.label.ifBlank { app.packageName },
+                                    size = 32.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
             item {
                 FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentPadding = PaddingValues(18.dp)
+                        .clickable(onClick = onRefresh)
                 ) {
-                    Text(
-                        text = if (ready) "Sistem siap" else "Belum siap",
-                        color = if (ready) FoundSubColors.Ok else FoundSubColors.Magenta
-                    )
+                    Text("Perangkat", color = FoundSubColors.Muted, fontSize = 14.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(text = probe.message, color = FoundSubColors.Muted)
-                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = if (ready) "Siap dipakai" else "Belum siap",
+                        color = FoundSubColors.Text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(probe.message, color = FoundSubColors.Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusChip("Root", probe.root)
                         StatusChip("ARM64", probe.arm64)
-                        StatusChip(probe.engine.ifBlank { "Engine" }, probe.engine.isNotBlank())
+                        StatusChip("Engine", probe.engine.isNotBlank())
                     }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(text = "Periksa ulang", onClick = onRefresh)
                 }
             }
-
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Text(
+                    text = "Aksi cepat",
+                    color = FoundSubColors.Text,
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 18.dp, bottom = 10.dp)
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionTile(
                         modifier = Modifier.weight(1f),
-                        title = if (selectedCount > 0) "Backup $selectedCount" else "Backup",
-                        summary = if (selectedCount > 0) "Aplikasi terpilih" else "Pilih aplikasi",
-                        accent = FoundSubColors.Cyan,
+                        title = if (selectedCount > 0) "Backup $selectedCount" else "Backup aplikasi",
+                        color = FoundSubColors.Pink,
                         onClick = onOpenApps
                     )
                     ActionTile(
                         modifier = Modifier.weight(1f),
                         title = "Restore",
-                        summary = "${archives.size} arsip",
-                        accent = FoundSubColors.Magenta,
+                        color = FoundSubColors.Yellow,
                         onClick = onOpenArchive
                     )
                 }
             }
-
+            item { Spacer(Modifier.height(10.dp)) }
             item {
-                Text(
-                    text = "Arsip terakhir",
-                    color = FoundSubColors.Muted,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-            }
-            item {
-                FoundPanel(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clickable(onClick = onOpenArchive)
-                ) {
-                    if (last == null) {
-                        Text("Belum ada cadangan", color = FoundSubColors.Text)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Pilih aplikasi, lalu jalankan backup.",
-                            color = FoundSubColors.Muted
-                        )
-                    } else {
-                        Text(last.id, color = FoundSubColors.Text)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${last.appCount} aplikasi · ${formatBytes(last.bytes)} · ${formatTime(last.createdAt)}",
-                            color = FoundSubColors.Muted
-                        )
-                        if (last.apps.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                last.apps.take(6).forEach { app ->
-                                    AppIcon(
-                                        packageName = app.packageName,
-                                        labelHint = app.label.ifBlank { app.packageName },
-                                        size = 36.dp
-                                    )
-                                }
-                            }
-                        }
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionTile(
+                        modifier = Modifier.weight(1f),
+                        title = "Arsip",
+                        color = FoundSubColors.Lilac,
+                        onClick = onOpenArchive
+                    )
+                    ActionTile(
+                        modifier = Modifier.weight(1f),
+                        title = "Log",
+                        color = FoundSubColors.Peach,
+                        onClick = onOpenLog
+                    )
                 }
             }
         }
@@ -161,8 +207,8 @@ fun HomeScreen(
 private fun StatusChip(label: String, ok: Boolean) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(FoundSubColors.PanelRaised)
+            .clip(RoundedCornerShape(50))
+            .background(FoundSubColors.CardSoft)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -173,7 +219,7 @@ private fun StatusChip(label: String, ok: Boolean) {
                 .background(if (ok) FoundSubColors.Ok else FoundSubColors.Danger)
         )
         Spacer(Modifier.width(6.dp))
-        Text(label, color = FoundSubColors.Text)
+        Text(label, color = FoundSubColors.Text, fontSize = 12.sp)
     }
 }
 
@@ -181,26 +227,17 @@ private fun StatusChip(label: String, ok: Boolean) {
 private fun ActionTile(
     modifier: Modifier,
     title: String,
-    summary: String,
-    accent: androidx.compose.ui.graphics.Color,
+    color: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit
 ) {
     FoundPanel(
         modifier = modifier
-            .height(118.dp)
-            .clickable(onClick = onClick)
+            .height(84.dp)
+            .clickable(onClick = onClick),
+        color = color,
+        contentPadding = PaddingValues(16.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(28.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(accent)
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(text = title, color = FoundSubColors.Text)
-        Spacer(Modifier.height(6.dp))
-        Text(text = summary, color = FoundSubColors.Muted)
+        Text(title, color = FoundSubColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 

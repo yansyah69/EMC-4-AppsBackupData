@@ -24,9 +24,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import id.yans.emc4backup.data.AppLog
 import id.yans.emc4backup.data.LogEntry
-import id.yans.emc4backup.ui.FoundHeader
 import id.yans.emc4backup.ui.FoundPanel
 import id.yans.emc4backup.ui.FoundSubColors
+import id.yans.emc4backup.ui.FoundTopBar
 import id.yans.emc4backup.ui.components.AppIcon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -34,48 +34,33 @@ import top.yukonga.miuix.kmp.basic.TextButton
 @Composable
 fun LogScreen(
     modifier: Modifier = Modifier,
-    entries: List<LogEntry>
+    entries: List<LogEntry>,
+    onBack: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     val newestFirst = remember(entries) { entries.asReversed() }
 
     Column(modifier = modifier.fillMaxSize()) {
-        FoundHeader(
-            title = "Log",
-            subtitle = "${entries.size} catatan"
-        )
+        FoundTopBar(title = "Log", subtitle = "${entries.size} catatan", onBack = onBack)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(
-                text = "Salin",
-                onClick = { clipboard.setText(AnnotatedString(AppLog.exportText())) }
-            )
-            TextButton(
-                text = "Kosongkan",
-                onClick = { AppLog.clear() }
-            )
+            TextButton(text = "Salin", onClick = { clipboard.setText(AnnotatedString(AppLog.exportText())) })
+            TextButton(text = "Kosongkan", onClick = { AppLog.clear() })
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
         ) {
             if (newestFirst.isEmpty()) {
                 item {
-                    FoundPanel(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
+                    FoundPanel(modifier = Modifier.fillMaxWidth()) {
                         Text("Belum ada log", color = FoundSubColors.Text)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Setiap backup, restore, dan error akan tercatat di sini.",
-                            color = FoundSubColors.Muted
-                        )
+                        Text("Setiap backup, restore, dan error tercatat di sini.", color = FoundSubColors.Muted)
                     }
                 }
             }
@@ -90,13 +75,14 @@ fun LogScreen(
 private fun LogRow(entry: LogEntry) {
     val accent = when (entry.level) {
         "ERROR", "CRASH" -> FoundSubColors.Danger
-        "WARN" -> FoundSubColors.Magenta
-        else -> FoundSubColors.Cyan
+        "WARN" -> FoundSubColors.Accent
+        else -> FoundSubColors.Accent
     }
     FoundPanel(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(vertical = 4.dp),
+        color = FoundSubColors.CardSoft,
         contentPadding = PaddingValues(12.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -117,20 +103,10 @@ private fun LogRow(entry: LogEntry) {
                 Spacer(Modifier.width(10.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.label.ifBlank { entry.action },
-                    color = FoundSubColors.Text,
-                    maxLines = 1
-                )
-                Text(
-                    text = "${entry.formattedTime()} · ${entry.level} · ${entry.action}",
-                    color = accent
-                )
+                Text(entry.label.ifBlank { entry.action }, color = FoundSubColors.Text, maxLines = 1)
+                Text("${entry.formattedTime()} · ${entry.level} · ${entry.action}", color = accent)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = entry.message,
-                    color = FoundSubColors.Muted
-                )
+                Text(entry.message, color = FoundSubColors.Muted)
             }
         }
     }

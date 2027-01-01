@@ -69,10 +69,10 @@ fun AppIcon(
             modifier = modifier
                 .size(size)
                 .clip(shape)
-                .background(FoundSubColors.PanelRaised),
+                .background(FoundSubColors.AccentSoft),
             contentAlignment = Alignment.Center
         ) {
-            Text(letter, style = MiuixTheme.textStyles.body1, color = FoundSubColors.Cyan)
+            Text(letter, style = MiuixTheme.textStyles.body1, color = FoundSubColors.Accent)
         }
     }
 }
