@@ -1,7 +1,6 @@
 package id.yans.emc4backup.ui.components
 
 import android.graphics.drawable.Drawable
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,31 +9,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import id.yans.emc4backup.ui.FoundSubColors
+import id.yans.emc4backup.data.BackupEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-private object IconCache {
-    private val cache = LruCache<String, ImageBitmap>(160)
-
-    fun get(packageName: String): ImageBitmap? = cache.get(packageName)
-
-    fun put(packageName: String, bitmap: ImageBitmap) {
-        cache.put(packageName, bitmap)
-    }
-}
 
 @Composable
 fun AppIcon(
@@ -44,16 +31,12 @@ fun AppIcon(
     labelHint: String = ""
 ) {
     val context = LocalContext.current
-    val cached = remember(packageName) { IconCache.get(packageName) }
-    val bitmap by produceState(cached, packageName) {
-        if (value != null) return@produceState
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, packageName) {
         value = withContext(Dispatchers.IO) {
-            loadIcon(context.packageManager.getApplicationIconSafe(packageName))?.also {
-                IconCache.put(packageName, it)
-            }
+            loadIcon(context.packageManager.getApplicationIconSafe(packageName))
         }
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val image = bitmap
     if (image != null) {
         Image(
@@ -64,15 +47,20 @@ fun AppIcon(
                 .clip(shape)
         )
     } else {
-        val letter = labelHint.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        val letter = labelHint.ifBlank { BackupEngine.appLabel(context, packageName) }
+            .trim()
+            .firstOrNull()
+            ?.uppercaseChar()
+            ?.toString()
+            ?: "?"
         Box(
             modifier = modifier
                 .size(size)
                 .clip(shape)
-                .background(FoundSubColors.AccentSoft),
+                .background(MiuixTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            Text(letter, style = MiuixTheme.textStyles.body1, color = FoundSubColors.Accent)
+            Text(letter, style = MiuixTheme.textStyles.body1)
         }
     }
 }
@@ -86,7 +74,7 @@ private fun android.content.pm.PackageManager.getApplicationIconSafe(packageName
     }
 }
 
-private fun loadIcon(drawable: Drawable?): ImageBitmap? {
+private fun loadIcon(drawable: Drawable?): androidx.compose.ui.graphics.ImageBitmap? {
     if (drawable == null) return null
     return try {
         drawable.toBitmap(96, 96).asImageBitmap()
