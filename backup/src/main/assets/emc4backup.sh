@@ -15,11 +15,27 @@
 set -eu
 set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.1.2"
+ENGINE_VERSION="1.1.3"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
 export PATH
+
+enter_global_mount() {
+  [ -z "$FS_ROOT" ] || return 0
+  [ "${EMC4_GLOBAL_NS:-0}" = "1" ] && return 0
+  _seen="$(ls -1 /data/user/0 2>/dev/null | wc -l | tr -d ' ' || true)"
+  if [ "${_seen:-0}" -gt 3 ]; then
+    return 0
+  fi
+  if command -v nsenter >/dev/null 2>&1 && [ -e /proc/1/ns/mnt ]; then
+    EMC4_GLOBAL_NS=1
+    export EMC4_GLOBAL_NS
+    exec nsenter --mount=/proc/1/ns/mnt sh "$0" "$@"
+  fi
+}
+
+enter_global_mount "$@"
 
 if [ -n "$FS_ROOT" ]; then
   DATA_CE="$FS_ROOT/data/user/0"
@@ -31,6 +47,9 @@ else
   DATA_DE="/data/user_de/0"
   MEDIA_ROOT="/data/media/0"
   APP_ROOT="/data/app"
+  if [ ! -d "$DATA_CE" ] && [ -d /data/data ]; then
+    DATA_CE="/data/data"
+  fi
 fi
 
 log() { printf '%s\n' "$*"; }
@@ -898,6 +917,9 @@ do_backup() {
   mkdir -p "$_partial"
 
   force_stop "$_pkg"
+  if android_mode && package_installed "$_pkg" && [ ! -d "$DATA_CE/$_pkg" ] && [ ! -d "/data/data/$_pkg" ]; then
+    fail "$_pkg" "data_ce_unreadable"
+  fi
   _uid="$(pkg_uid "$_pkg")"
   [ -n "$_uid" ] || _uid="0"
 
@@ -1019,10 +1041,15 @@ do_restore() {
   if android_mode; then
     _i=0
     while [ "$_i" -lt 40 ]; do
-      [ -d "$DATA_CE/$_pkg" ] && break
+      if [ -d "$DATA_CE/$_pkg" ] || [ -d "/data/data/$_pkg" ]; then
+        break
+      fi
       sleep 0.15 2>/dev/null || sleep 1
       _i=$((_i + 1))
     done
+    if [ ! -d "$DATA_CE/$_pkg" ] && [ -d "/data/data/$_pkg" ]; then
+      DATA_CE="/data/data"
+    fi
     [ -d "$DATA_CE/$_pkg" ] || fail "$_pkg" "data_dir_missing"
   else
     mkdir -p "$DATA_CE/$_pkg" "$DATA_DE/$_pkg"
