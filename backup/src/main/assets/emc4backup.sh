@@ -13,8 +13,9 @@
 # and skips Android-only commands.
 
 set -eu
+set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.0.5"
+ENGINE_VERSION="1.0.7"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
@@ -88,7 +89,8 @@ force_stop() {
   if android_mode; then
     am force-stop "$_pkg" >/dev/null 2>&1 || true
     # Give the process a brief moment to flush SharedPreferences / SQLite WAL.
-    sleep 0.15 2>/dev/null || sleep 1
+    sleep 0.4 2>/dev/null || sleep 1
+    sync 2>/dev/null || true
   fi
 }
 
@@ -219,7 +221,7 @@ archive_ext() {
 }
 
 tar_create() {
-  local _src_parent _name _dest_file _compressor _exclude_cache _tmp
+  local _src_parent _name _dest_file _compressor _exclude_cache _tmp _tar_plain
   _src_parent="$1"
   _name="$2"
   _dest_file="$3"
@@ -231,22 +233,26 @@ tar_create() {
   fi
 
   _tmp="$_dest_file.partial"
-  rm -f "$_tmp"
+  _tar_plain="$_dest_file.plain.tar"
+  rm -f "$_tmp" "$_tar_plain"
 
-  _tar_out() {
-    if [ "$_exclude_cache" = "1" ]; then
-      tar -C "$_src_parent" --numeric-owner -cf - --exclude="$_name/cache" --exclude="$_name/code_cache" "$_name"
-    else
-      tar -C "$_src_parent" --numeric-owner -cf - "$_name"
+  if [ "$_exclude_cache" = "1" ]; then
+    if ! tar -C "$_src_parent" -cf "$_tar_plain" --exclude="$_name/cache" --exclude="$_name/code_cache" "$_name"; then
+      rm -f "$_tar_plain"
+      tar -C "$_src_parent" -cf "$_tar_plain" "$_name" || return 1
     fi
-  }
+  else
+    tar -C "$_src_parent" -cf "$_tar_plain" "$_name" || return 1
+  fi
+  [ -s "$_tar_plain" ] || return 1
 
   case "$_compressor" in
-    zstd) _tar_out | zstd -1 -T0 -q -o "$_tmp" ;;
-    lz4) _tar_out | lz4 -1 -q - "$_tmp" ;;
-    gzip) _tar_out | gzip -1 > "$_tmp" ;;
-    *) _tar_out > "$_tmp" ;;
+    zstd) zstd -1 -T0 -q -o "$_tmp" "$_tar_plain" ;;
+    lz4) lz4 -1 -q "$_tar_plain" "$_tmp" ;;
+    gzip) gzip -1 -c "$_tar_plain" > "$_tmp" ;;
+    *) mv -f "$_tar_plain" "$_tmp" ;;
   esac
+  rm -f "$_tar_plain"
 
   mv -f "$_tmp" "$_dest_file"
 }
@@ -261,11 +267,133 @@ tar_extract() {
   mkdir -p "$_dest_parent"
 
   case "$_compressor" in
-    zstd) zstd -d -q -c "$_archive" | tar -C "$_dest_parent" --numeric-owner -xf - ;;
-    lz4) lz4 -d -q -c "$_archive" | tar -C "$_dest_parent" --numeric-owner -xf - ;;
-    gzip) gzip -dc "$_archive" | tar -C "$_dest_parent" --numeric-owner -xf - ;;
-    *) tar -C "$_dest_parent" --numeric-owner -xf "$_archive" ;;
+    zstd) zstd -d -q -c "$_archive" | tar -C "$_dest_parent" -xf - ;;
+    lz4) lz4 -d -q -c "$_archive" | tar -C "$_dest_parent" -xf - ;;
+    gzip) gzip -dc "$_archive" | tar -C "$_dest_parent" -xf - ;;
+    *) tar -C "$_dest_parent" -xf "$_archive" ;;
   esac
+}
+
+count_files() {
+  local _path
+  _path="$1"
+  if [ -d "$_path" ]; then
+    find "$_path" -type f 2>/dev/null | wc -l | tr -d ' ' || printf '0'
+  else
+    printf '0'
+  fi
+}
+
+ensure_app_dir() {
+  local _parent _pkg _uid _target
+  _parent="$1"
+  _pkg="$2"
+  _uid="$3"
+  _target="$_parent/$_pkg"
+  mkdir -p "$_target"
+  if is_numeric_uid "$_uid"; then
+    chown "$_uid:$_uid" "$_target" 2>/dev/null || true
+  fi
+  chmod 771 "$_target" 2>/dev/null || true
+  if android_mode; then
+    restorecon "$_target" >/dev/null 2>&1 || true
+  fi
+}
+
+clear_dir_contents() {
+  local _target _item
+  _target="$1"
+  [ -d "$_target" ] || return 0
+  for _item in "$_target"/..?* "$_target"/.[!.]* "$_target"/*; do
+    [ -e "$_item" ] || [ -L "$_item" ] || continue
+    rm -rf "$_item"
+  done
+}
+
+move_dir_contents() {
+  local _from _to _item
+  _from="$1"
+  _to="$2"
+  mkdir -p "$_to"
+  [ -d "$_from" ] || return 0
+  for _item in "$_from"/..?* "$_from"/.[!.]* "$_from"/*; do
+    [ -e "$_item" ] || [ -L "$_item" ] || continue
+    mv "$_item" "$_to"/
+  done
+}
+
+rollback_dir_contents() {
+  local _target _bak
+  _target="$1"
+  _bak="$2"
+  clear_dir_contents "$_target"
+  move_dir_contents "$_bak" "$_target"
+}
+
+copy_dir_contents() {
+  local _from _to
+  _from="$1"
+  _to="$2"
+  mkdir -p "$_to"
+  [ -d "$_from" ] || return 1
+  # Salin isi folder, termasuk berkas tersembunyi, tanpa mengganti inode folder tujuan.
+  if ( cd "$_from" && tar -cf - . ) | ( cd "$_to" && tar -xf - ); then
+    return 0
+  fi
+  cp -a "$_from"/. "$_to"/ 2>/dev/null && return 0
+  cp -R "$_from"/. "$_to"/
+}
+
+restore_archive_into() {
+  local _archive _parent _pkg _compressor _uid _kind
+  local _target _bak _tmp _src
+  _archive="$1"
+  _parent="$2"
+  _pkg="$3"
+  _compressor="$4"
+  _uid="$5"
+  _kind="$6"
+  _target="$_parent/$_pkg"
+  _bak="$_parent/.emc4bak_$_pkg"
+  if android_mode; then
+    _tmp="/data/local/tmp/emc4_extract_${_pkg}_${_kind}"
+  else
+    _tmp="$FS_ROOT/tmp_extract_${_pkg}_${_kind}"
+  fi
+
+  # Folder data aplikasi harus tetap inode yang sama. Kalau foldernya diganti,
+  # Android bisa mengosongkan data saat aplikasi dibuka, lalu sesi login hilang.
+  ensure_app_dir "$_parent" "$_pkg" "$_uid"
+  rm -rf "$_bak" "$_tmp"
+  mkdir -p "$_bak" "$_tmp"
+  move_dir_contents "$_target" "$_bak"
+
+  if ! tar_extract "$_archive" "$_tmp" "$_compressor"; then
+    rollback_dir_contents "$_target" "$_bak"
+    rm -rf "$_bak" "$_tmp"
+    return 1
+  fi
+
+  _src="$_tmp/$_pkg"
+  if [ ! -d "$_src" ]; then
+    rollback_dir_contents "$_target" "$_bak"
+    rm -rf "$_bak" "$_tmp"
+    return 1
+  fi
+
+  if ! copy_dir_contents "$_src" "$_target"; then
+    rollback_dir_contents "$_target" "$_bak"
+    rm -rf "$_bak" "$_tmp"
+    return 1
+  fi
+
+  case "$_kind" in
+    ce) fix_ce_owner "$_pkg" "$_uid" ;;
+    de) fix_de_owner "$_pkg" "$_uid" ;;
+    *) fix_media_owner "$_pkg" "$_uid" "$_kind" ;;
+  esac
+  rm -rf "$_bak" "$_tmp"
+  return 0
 }
 
 detect_archive_compressor() {
@@ -654,10 +782,15 @@ do_backup() {
   has_flag "$_flags" cache && _exclude_cache=0
 
   progress 25 100 "$_pkg" "data_ce"
-  tar_create "$DATA_CE" "$_pkg" "$_partial/data_ce.$_ext" "$_compressor" "$_exclude_cache" || true
+  if [ -d "$DATA_CE/$_pkg" ]; then
+    tar_create "$DATA_CE" "$_pkg" "$_partial/data_ce.$_ext" "$_compressor" "$_exclude_cache" || fail "$_pkg" "data_ce_failed"
+    [ -f "$_partial/data_ce.$_ext" ] || fail "$_pkg" "data_ce_missing"
+  fi
 
   progress 50 100 "$_pkg" "data_de"
-  tar_create "$DATA_DE" "$_pkg" "$_partial/data_de.$_ext" "$_compressor" "$_exclude_cache" || true
+  if [ -d "$DATA_DE/$_pkg" ]; then
+    tar_create "$DATA_DE" "$_pkg" "$_partial/data_de.$_ext" "$_compressor" "$_exclude_cache" || fail "$_pkg" "data_de_failed"
+  fi
 
   if has_flag "$_flags" ext; then
     progress 65 100 "$_pkg" "external"
@@ -716,7 +849,7 @@ commit_dir() {
 }
 
 do_restore() {
-  local _pkg _src_root _flags _src _compressor _ext _i _uid
+  local _pkg _src_root _flags _src _compressor _ext _i _uid _files
   _pkg="$1"
   _src_root="$2"
   _flags="$3"
@@ -756,70 +889,42 @@ do_restore() {
 
   progress 20 100 "$_pkg" "data_ce"
   if [ -f "$_src/data_ce.$_ext" ]; then
-    swap_restore_dir "$DATA_CE" "$_pkg"
-    if tar_extract "$_src/data_ce.$_ext" "$DATA_CE" "$_compressor"; then
-      fix_ce_owner "$_pkg" "$_uid"
-      commit_dir "$DATA_CE" "$_pkg"
-    else
-      rollback_dir "$DATA_CE" "$_pkg"
-      fail "$_pkg" "restore_ce_failed"
-    fi
+    restore_archive_into "$_src/data_ce.$_ext" "$DATA_CE" "$_pkg" "$_compressor" "$_uid" "ce" || fail "$_pkg" "restore_ce_failed"
+  elif [ -d "$DATA_CE/$_pkg" ]; then
+    fail "$_pkg" "data_ce_missing"
   fi
 
   progress 50 100 "$_pkg" "data_de"
   if [ -f "$_src/data_de.$_ext" ]; then
-    swap_restore_dir "$DATA_DE" "$_pkg"
-    if tar_extract "$_src/data_de.$_ext" "$DATA_DE" "$_compressor"; then
-      fix_de_owner "$_pkg" "$_uid"
-      commit_dir "$DATA_DE" "$_pkg"
-    else
-      rollback_dir "$DATA_DE" "$_pkg"
-      fail "$_pkg" "restore_de_failed"
-    fi
+    restore_archive_into "$_src/data_de.$_ext" "$DATA_DE" "$_pkg" "$_compressor" "$_uid" "de" || fail "$_pkg" "restore_de_failed"
   fi
 
   if has_flag "$_flags" ext && [ -f "$_src/data_ext.$_ext" ]; then
     progress 70 100 "$_pkg" "external"
     mkdir -p "$MEDIA_ROOT/Android/data"
-    swap_restore_dir "$MEDIA_ROOT/Android/data" "$_pkg"
-    if tar_extract "$_src/data_ext.$_ext" "$MEDIA_ROOT/Android/data" "$_compressor"; then
-      fix_media_owner "$_pkg" "$_uid" data
-      commit_dir "$MEDIA_ROOT/Android/data" "$_pkg"
-    else
-      rollback_dir "$MEDIA_ROOT/Android/data" "$_pkg"
-      fail "$_pkg" "restore_ext_failed"
-    fi
+    restore_archive_into "$_src/data_ext.$_ext" "$MEDIA_ROOT/Android/data" "$_pkg" "$_compressor" "$_uid" "data" || fail "$_pkg" "restore_ext_failed"
   fi
 
   if has_flag "$_flags" obb && [ -f "$_src/obb.$_ext" ]; then
     progress 80 100 "$_pkg" "obb"
     mkdir -p "$MEDIA_ROOT/Android/obb"
-    swap_restore_dir "$MEDIA_ROOT/Android/obb" "$_pkg"
-    if tar_extract "$_src/obb.$_ext" "$MEDIA_ROOT/Android/obb" "$_compressor"; then
-      fix_media_owner "$_pkg" "$_uid" obb
-      commit_dir "$MEDIA_ROOT/Android/obb" "$_pkg"
-    else
-      rollback_dir "$MEDIA_ROOT/Android/obb" "$_pkg"
-      fail "$_pkg" "restore_obb_failed"
-    fi
+    restore_archive_into "$_src/obb.$_ext" "$MEDIA_ROOT/Android/obb" "$_pkg" "$_compressor" "$_uid" "obb" || fail "$_pkg" "restore_obb_failed"
   fi
 
   if has_flag "$_flags" media && [ -f "$_src/media.$_ext" ]; then
     progress 88 100 "$_pkg" "media"
     mkdir -p "$MEDIA_ROOT/Android/media"
-    swap_restore_dir "$MEDIA_ROOT/Android/media" "$_pkg"
-    if tar_extract "$_src/media.$_ext" "$MEDIA_ROOT/Android/media" "$_compressor"; then
-      fix_media_owner "$_pkg" "$_uid" media
-      commit_dir "$MEDIA_ROOT/Android/media" "$_pkg"
-    else
-      rollback_dir "$MEDIA_ROOT/Android/media" "$_pkg"
-      fail "$_pkg" "restore_media_failed"
-    fi
+    restore_archive_into "$_src/media.$_ext" "$MEDIA_ROOT/Android/media" "$_pkg" "$_compressor" "$_uid" "media" || fail "$_pkg" "restore_media_failed"
   fi
 
   progress 95 100 "$_pkg" "permissions"
   restore_permissions "$_pkg" "$_src"
   force_stop "$_pkg"
+  _files="$(count_files "$DATA_CE/$_pkg" || printf '0')"
+  if [ -f "$_src/data_ce.$_ext" ] && [ "${_files:-0}" -le 0 ]; then
+    fail "$_pkg" "restore_ce_empty"
+  fi
+  printf 'DATA %s files=%s\n' "$_pkg" "${_files:-0}"
   progress 100 100 "$_pkg" "done"
   printf 'OK %s restored\n' "$_pkg"
 }

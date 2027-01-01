@@ -144,7 +144,7 @@ fun SettingsScreen(
                         style = MiuixTheme.textStyles.body2
                     )
                     Text(
-                        text = "Engine ${probe.engine.ifBlank { "1.0.5" }} · ARM64 · UI 1.0.6",
+                        text = "Engine ${probe.engine.ifBlank { "1.0.7" }} · ARM64",
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.body2
                     )

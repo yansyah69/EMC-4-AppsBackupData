@@ -259,7 +259,7 @@ object BackupEngine {
         val manifest = JSONObject()
             .put("id", archiveId)
             .put("created_at", System.currentTimeMillis() / 1000L)
-            .put("engine", "1.0.5")
+            .put("engine", "1.0.7")
             .put("abi", "arm64-v8a")
             .put("mode", settings.speedMode.id)
             .put("flags", settings.flags.toEngineFlags())
@@ -344,6 +344,9 @@ object BackupEngine {
             val result = RootShell.stream(cmd, timeoutMs = 30 * 60 * 1000L) { line ->
                 parseProgress(line, index, requested.size, label)
                 if (line.startsWith("OK $pkg")) ok = true
+                if (line.startsWith("DATA $pkg")) {
+                    AppLog.info("restore", pkg, label, line)
+                }
                 if (line.startsWith("FAIL ")) {
                     synchronized(logs) { logs += line }
                 }
