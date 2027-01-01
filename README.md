@@ -2,13 +2,13 @@
 
 Aplikasi root ARM64 untuk cadangan dan pemulihan data aplikasi secara penuh. Nama tampilan: **Found Sub**.
 
-Versi saat ini: **1.2.2** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
+Versi saat ini: **1.2.3** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
 
 ## Unduh
 
-- APK: [releases/FoundSub_1.2.2_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.2_arm64.apk)
-- SHA-256: `3d72e642a44f2f3ed62983e7543e7eb81832cb29b991e10bb8e8271f3580e28f`
-- Berkas checksum: [releases/FoundSub_1.2.2_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.2_arm64.apk.sha256)
+- APK: [releases/FoundSub_1.2.3_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.3_arm64.apk)
+- SHA-256: `78551a80eb24f93518f7bcac19af16b2ab9849e3a272f573e22ec72de29d8db1`
+- Berkas checksum: [releases/FoundSub_1.2.3_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.3_arm64.apk.sha256)
 
 APK ini debug-signed. Butuh root dan perangkat ARM64.
 
