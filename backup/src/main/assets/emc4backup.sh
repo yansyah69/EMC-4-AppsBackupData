@@ -15,7 +15,7 @@
 set -eu
 set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.1.1"
+ENGINE_VERSION="1.1.2"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
@@ -338,13 +338,15 @@ ensure_app_dir() {
   _pkg="$2"
   _uid="$3"
   _target="$_parent/$_pkg"
+  if android_mode; then
+    # Folder data harus dibuat sistem. mkdir sendiri bisa membuat inode
+    # dan kebijakan enkripsi yang salah, lalu Android mengosongkan data saat aplikasi dibuka.
+    [ -d "$_target" ] || return 1
+    return 0
+  fi
   mkdir -p "$_target"
   if is_numeric_uid "$_uid"; then
     chown "$_uid:$_uid" "$_target" 2>/dev/null || true
-  fi
-  chmod 771 "$_target" 2>/dev/null || true
-  if android_mode; then
-    restorecon "$_target" >/dev/null 2>&1 || true
   fi
 }
 
@@ -358,14 +360,26 @@ clear_dir_contents() {
   done
 }
 
+keep_system_entry() {
+  case "$1" in
+    cache|code_cache|lib) return 0 ;;
+  esac
+  return 1
+}
+
 move_dir_contents() {
-  local _from _to _item
+  local _from _to _keep _item _base
   _from="$1"
   _to="$2"
+  _keep="${3:-0}"
   mkdir -p "$_to"
   [ -d "$_from" ] || return 0
   for _item in "$_from"/..?* "$_from"/.[!.]* "$_from"/*; do
     [ -e "$_item" ] || [ -L "$_item" ] || continue
+    _base="${_item##*/}"
+    if [ "$_keep" = "1" ] && keep_system_entry "$_base"; then
+      continue
+    fi
     mv "$_item" "$_to"/
   done
 }
@@ -397,7 +411,7 @@ copy_dir_contents() {
 
 restore_archive_into() {
   local _archive _parent _pkg _compressor _uid _kind
-  local _target _bak _tmp _src _ctx _mode _inode
+  local _target _bak _tmp _src _ctx _mode _inode _lib _keep
   _archive="$1"
   _parent="$2"
   _pkg="$3"
@@ -414,18 +428,27 @@ restore_archive_into() {
 
   # Folder data aplikasi harus tetap inode yang sama. Kalau foldernya diganti,
   # Android bisa mengosongkan data saat aplikasi dibuka, lalu sesi login hilang.
-  ensure_app_dir "$_parent" "$_pkg" "$_uid"
   _ctx=""
   _mode=""
   _inode=""
+  _lib=""
+  _keep=0
+  case "$_kind" in
+    ce|de) _keep=1 ;;
+  esac
   if android_mode; then
+    [ -d "$_target" ] || return 1
     _ctx="$(dir_context "$_target")"
     _mode="$(dir_mode "$_target")"
     _inode="$(stat -c '%i' "$_target" 2>/dev/null || true)"
+    if [ -L "$_target/lib" ]; then
+      _lib="$(readlink "$_target/lib" 2>/dev/null || true)"
+    fi
   fi
+  ensure_app_dir "$_parent" "$_pkg" "$_uid" || return 1
   rm -rf "$_bak" "$_tmp"
   mkdir -p "$_bak" "$_tmp"
-  move_dir_contents "$_target" "$_bak"
+  move_dir_contents "$_target" "$_bak" "$_keep"
 
   if ! tar_extract "$_archive" "$_tmp" "$_compressor"; then
     rollback_dir_contents "$_target" "$_bak"
@@ -444,6 +467,11 @@ restore_archive_into() {
     rollback_dir_contents "$_target" "$_bak"
     rm -rf "$_bak" "$_tmp"
     return 1
+  fi
+
+  if [ "$_keep" = "1" ] && [ -n "$_lib" ]; then
+    rm -rf "$_target/lib"
+    ln -s "$_lib" "$_target/lib"
   fi
 
   case "$_kind" in
@@ -485,17 +513,17 @@ detect_archive_compressor() {
 }
 
 fix_app_data() {
-  local _target _uid _ctx _mode _sample _owner _now
+  local _target _uid _ctx _mode _sample _owner _now _appid _cache_gid _cache_name
   _target="$1"
   _uid="$2"
   _ctx="$3"
   _mode="$4"
   [ -d "$_target" ] || return 1
   chown -hR "$_uid:$_uid" "$_target" || return 1
-  if [ -n "$_mode" ]; then
-    chmod "$_mode" "$_target" 2>/dev/null || true
-  else
+  if android_mode; then
     chmod 700 "$_target" 2>/dev/null || true
+  elif [ -n "$_mode" ]; then
+    chmod "$_mode" "$_target" 2>/dev/null || true
   fi
   if android_mode; then
     # restorecon tanpa konteks tersimpan bisa memberi kategori MCS yang salah.
@@ -504,14 +532,20 @@ fix_app_data() {
     if [ -n "$_ctx" ]; then
       chcon -hR "$_ctx" "$_target" >/dev/null 2>&1 || return 1
     fi
-    if [ -d "$_target/cache" ]; then
-      chown -hR "$_uid:${_uid}_cache" "$_target/cache" 2>/dev/null || \
-        chown -hR "$_uid:$_uid" "$_target/cache" 2>/dev/null || true
+    _appid=$((_uid % 100000))
+    _cache_gid="$_uid"
+    if [ "$_appid" -ge 10000 ] && [ "$_appid" -le 19999 ]; then
+      _cache_gid=$((_uid + 10000))
     fi
-    if [ -d "$_target/code_cache" ]; then
-      chown -hR "$_uid:${_uid}_cache" "$_target/code_cache" 2>/dev/null || \
-        chown -hR "$_uid:$_uid" "$_target/code_cache" 2>/dev/null || true
-    fi
+    for _cache_name in cache code_cache; do
+      if [ ! -d "$_target/$_cache_name" ]; then
+        mkdir "$_target/$_cache_name" 2>/dev/null || true
+      fi
+      if [ -d "$_target/$_cache_name" ]; then
+        chown "$_uid:$_cache_gid" "$_target/$_cache_name" 2>/dev/null || true
+        chmod 771 "$_target/$_cache_name" 2>/dev/null || true
+      fi
+    done
   fi
   _owner="$(stat -c '%u' "$_target" 2>/dev/null || true)"
   [ "$_owner" = "$_uid" ] || return 1
@@ -984,11 +1018,12 @@ do_restore() {
 
   if android_mode; then
     _i=0
-    while [ "$_i" -lt 20 ]; do
+    while [ "$_i" -lt 40 ]; do
       [ -d "$DATA_CE/$_pkg" ] && break
       sleep 0.15 2>/dev/null || sleep 1
       _i=$((_i + 1))
     done
+    [ -d "$DATA_CE/$_pkg" ] || fail "$_pkg" "data_dir_missing"
   else
     mkdir -p "$DATA_CE/$_pkg" "$DATA_DE/$_pkg"
   fi

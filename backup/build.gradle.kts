@@ -11,8 +11,8 @@ android {
         applicationId = "id.yans.emc4backup"
         minSdk = 33
         targetSdk = 35
-        versionCode = 111
-        versionName = "1.1.1"
+        versionCode = 112
+        versionName = "1.1.2"
 
         ndk {
             abiFilters += "arm64-v8a"

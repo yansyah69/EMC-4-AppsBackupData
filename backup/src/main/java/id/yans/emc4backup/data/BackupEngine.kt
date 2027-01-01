@@ -269,7 +269,7 @@ object BackupEngine {
         val manifest = JSONObject()
             .put("id", archiveId)
             .put("created_at", System.currentTimeMillis() / 1000L)
-            .put("engine", "1.1.1")
+            .put("engine", "1.1.2")
             .put("abi", "arm64-v8a")
             .put("mode", settings.speedMode.id)
             .put("flags", settings.flags.toEngineFlags())
