@@ -28,7 +28,8 @@ fun JobBanner(
     FoundPanel(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
+        color = if (progress.failCount > 0 && !progress.running) FoundSubColors.Rose else FoundSubColors.Card,
         contentPadding = PaddingValues(16.dp)
     ) {
         Text(
@@ -73,11 +74,7 @@ fun JobBanner(
             Spacer(Modifier.height(8.dp))
             Column {
                 progress.log.takeLast(4).forEach { line ->
-                    Text(
-                        text = line,
-                        color = FoundSubColors.Muted,
-                        maxLines = 1
-                    )
+                    Text(text = line, color = FoundSubColors.Muted, maxLines = 1)
                 }
             }
         }
