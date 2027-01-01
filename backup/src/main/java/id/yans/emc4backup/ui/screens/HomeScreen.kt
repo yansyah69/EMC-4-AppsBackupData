@@ -1,7 +1,6 @@
 package id.yans.emc4backup.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +20,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import id.yans.emc4backup.BuildConfig
 import id.yans.emc4backup.data.BackupArchive
 import id.yans.emc4backup.data.JobProgress
 import id.yans.emc4backup.data.ProbeStatus
-import id.yans.emc4backup.ui.FoundPanel
-import id.yans.emc4backup.ui.FoundSubColors
-import id.yans.emc4backup.ui.FoundTopBar
 import id.yans.emc4backup.ui.components.AppIcon
 import id.yans.emc4backup.ui.components.JobBanner
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,155 +50,136 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenArchive: () -> Unit,
-    onOpenLog: () -> Unit,
-    onOpenSettings: () -> Unit,
     onDismissResult: () -> Unit
 ) {
+    val scrollBehavior = MiuixScrollBehavior()
     val last = archives.firstOrNull()
     val ready = probe.root && probe.arm64 && probe.tarReady
 
     Column(modifier = modifier.fillMaxSize()) {
-        FoundTopBar(
+        TopAppBar(
             title = "Found Sub",
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(FoundSubColors.AccentSoft)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = BuildConfig.VERSION_NAME,
-                            color = FoundSubColors.Accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenSettings),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("⚙", color = FoundSubColors.Text, fontSize = 20.sp)
-                    }
-                }
-            }
+            largeTitle = "Found Sub",
+            subtitle = if (ready) "Siap mencadangkan data aplikasi" else "Menunggu root ARM64",
+            scrollBehavior = scrollBehavior
         )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(bottom = 28.dp)
         ) {
             item { JobBanner(progress = progress, onDismiss = onDismissResult) }
+
             item {
-                Text(
-                    text = "Ringkasan",
-                    color = FoundSubColors.Text,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
-                )
-            }
-            item {
-                FoundPanel(modifier = Modifier.fillMaxWidth()) {
-                    Text("Backup terakhir", color = FoundSubColors.Muted, fontSize = 14.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (last == null) "Belum ada" else formatTime(last.createdAt),
-                        color = FoundSubColors.Text,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (last == null) {
-                            "Pilih aplikasi, lalu jalankan backup."
-                        } else {
-                            "${last.appCount} aplikasi · ${formatBytes(last.bytes)}"
-                        },
-                        color = FoundSubColors.Muted,
-                        fontSize = 13.sp
-                    )
-                    if (last != null && last.apps.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            last.apps.take(6).forEach { app ->
-                                AppIcon(
-                                    packageName = app.packageName,
-                                    labelHint = app.label.ifBlank { app.packageName },
-                                    size = 32.dp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-            item {
-                FoundPanel(
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onRefresh)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    insideMargin = PaddingValues(18.dp),
+                    colors = CardDefaults.defaultColors(
+                        color = if (ready) {
+                            MiuixTheme.colorScheme.primaryContainer
+                        } else {
+                            MiuixTheme.colorScheme.surfaceContainer
+                        }
+                    )
                 ) {
-                    Text("Perangkat", color = FoundSubColors.Muted, fontSize = 14.sp)
+                    Text(
+                        text = if (ready) "Perangkat siap" else "Belum siap",
+                        style = MiuixTheme.textStyles.title2,
+                        color = if (ready) {
+                            MiuixTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MiuixTheme.colorScheme.onSurface
+                        }
+                    )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (ready) "Siap dipakai" else "Belum siap",
-                        color = FoundSubColors.Text,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = probe.message,
+                        style = MiuixTheme.textStyles.body2,
+                        color = if (ready) {
+                            MiuixTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        }
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(probe.message, color = FoundSubColors.Muted, fontSize = 13.sp)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusChip("Root", probe.root)
                         StatusChip("ARM64", probe.arm64)
-                        StatusChip("Engine", probe.engine.isNotBlank())
+                        StatusChip(probe.engine.ifBlank { "Engine" }, probe.engine.isNotBlank())
                     }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(text = "Periksa ulang", onClick = onRefresh)
                 }
             }
+
+            item { SmallTitle(text = "Tindakan") }
             item {
-                Text(
-                    text = "Aksi cepat",
-                    color = FoundSubColors.Text,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 18.dp, bottom = 10.dp)
-                )
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     ActionTile(
                         modifier = Modifier.weight(1f),
-                        title = if (selectedCount > 0) "Backup $selectedCount" else "Backup aplikasi",
-                        color = FoundSubColors.Pink,
+                        title = if (selectedCount > 0) "Backup $selectedCount" else "Backup",
+                        summary = if (selectedCount > 0) "Aplikasi terpilih" else "Pilih aplikasi",
+                        emphasized = true,
                         onClick = onOpenApps
                     )
                     ActionTile(
                         modifier = Modifier.weight(1f),
                         title = "Restore",
-                        color = FoundSubColors.Yellow,
+                        summary = "${archives.size} arsip",
+                        emphasized = false,
                         onClick = onOpenArchive
                     )
                 }
             }
-            item { Spacer(Modifier.height(10.dp)) }
+
+            item { SmallTitle(text = "Arsip terakhir") }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionTile(
-                        modifier = Modifier.weight(1f),
-                        title = "Arsip",
-                        color = FoundSubColors.Lilac,
-                        onClick = onOpenArchive
-                    )
-                    ActionTile(
-                        modifier = Modifier.weight(1f),
-                        title = "Log",
-                        color = FoundSubColors.Peach,
-                        onClick = onOpenLog
-                    )
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(16.dp),
+                    pressFeedbackType = PressFeedbackType.Sink,
+                    showIndication = true,
+                    onClick = onOpenArchive
+                ) {
+                    if (last == null) {
+                        Text("Belum ada cadangan", style = MiuixTheme.textStyles.title3)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Pilih aplikasi, lalu jalankan backup.",
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = MiuixTheme.textStyles.body2
+                        )
+                    } else {
+                        Text(last.id, style = MiuixTheme.textStyles.title3)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${last.appCount} aplikasi · ${formatBytes(last.bytes)} · ${formatTime(last.createdAt)}",
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = MiuixTheme.textStyles.body2
+                        )
+                        if (last.apps.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                last.apps.take(6).forEach { app ->
+                                    AppIcon(
+                                        packageName = app.packageName,
+                                        labelHint = app.label.ifBlank { app.packageName },
+                                        size = 36.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -207,8 +190,11 @@ fun HomeScreen(
 private fun StatusChip(label: String, ok: Boolean) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(FoundSubColors.CardSoft)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (ok) MiuixTheme.colorScheme.surface.copy(alpha = 0.72f)
+                else MiuixTheme.colorScheme.errorContainer
+            )
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -216,10 +202,13 @@ private fun StatusChip(label: String, ok: Boolean) {
             modifier = Modifier
                 .size(7.dp)
                 .clip(CircleShape)
-                .background(if (ok) FoundSubColors.Ok else FoundSubColors.Danger)
+                .background(
+                    if (ok) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.error
+                )
         )
         Spacer(Modifier.width(6.dp))
-        Text(label, color = FoundSubColors.Text, fontSize = 12.sp)
+        Text(label, style = MiuixTheme.textStyles.body2)
     }
 }
 
@@ -227,17 +216,39 @@ private fun StatusChip(label: String, ok: Boolean) {
 private fun ActionTile(
     modifier: Modifier,
     title: String,
-    color: androidx.compose.ui.graphics.Color,
+    summary: String,
+    emphasized: Boolean,
     onClick: () -> Unit
 ) {
-    FoundPanel(
-        modifier = modifier
-            .height(84.dp)
-            .clickable(onClick = onClick),
-        color = color,
-        contentPadding = PaddingValues(16.dp)
+    Card(
+        modifier = modifier.height(118.dp),
+        insideMargin = PaddingValues(16.dp),
+        colors = CardDefaults.defaultColors(
+            color = if (emphasized) {
+                MiuixTheme.colorScheme.primary
+            } else {
+                MiuixTheme.colorScheme.surfaceContainer
+            }
+        ),
+        pressFeedbackType = PressFeedbackType.Sink,
+        showIndication = true,
+        onClick = onClick
     ) {
-        Text(title, color = FoundSubColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.title3,
+            color = if (emphasized) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = summary,
+            style = MiuixTheme.textStyles.body2,
+            color = if (emphasized) {
+                MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+            } else {
+                MiuixTheme.colorScheme.onSurfaceVariantSummary
+            }
+        )
     }
 }
 
