@@ -10,19 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import id.yans.emc4backup.data.BackupSettings
 import id.yans.emc4backup.data.ProbeStatus
 import id.yans.emc4backup.data.SpeedMode
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import id.yans.emc4backup.ui.FoundHeader
+import id.yans.emc4backup.ui.FoundPanel
+import id.yans.emc4backup.ui.FoundSubColors
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun SettingsScreen(
@@ -31,26 +28,28 @@ fun SettingsScreen(
     probe: ProbeStatus,
     onChange: (BackupSettings) -> Unit
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
+        FoundHeader(
             title = "Setelan",
-            largeTitle = "Setelan",
-            subtitle = "Kecepatan, cakupan data, dan stabilitas",
-            scrollBehavior = scrollBehavior
+            subtitle = "Kecepatan, cakupan data, dan stabilitas"
         )
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item { SmallTitle(text = "Mode kecepatan") }
             item {
-                Card(
+                Text(
+                    text = "Mode kecepatan",
+                    color = FoundSubColors.Muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            item {
+                FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     RadioButtonPreference(
                         title = SpeedMode.KILAT.label,
@@ -67,12 +66,19 @@ fun SettingsScreen(
                 }
             }
 
-            item { SmallTitle(text = "Cakupan data") }
             item {
-                Card(
+                Text(
+                    text = "Cakupan data",
+                    color = FoundSubColors.Muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            item {
+                FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     SwitchPreference(
                         title = "Sertakan APK",
@@ -125,34 +131,36 @@ fun SettingsScreen(
                 }
             }
 
-            item { SmallTitle(text = "Catatan stabilitas") }
             item {
-                Card(
+                Text(
+                    text = "Stabilitas",
+                    color = FoundSubColors.Muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            item {
+                FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
+                        .padding(horizontal = 16.dp)
                 ) {
                     Text(
-                        text = "Aplikasi dihentikan sebelum backup dan restore. Kepemilikan UID, izin runtime, dan konteks SELinux dikembalikan supaya data login tetap terbaca.",
-                        style = MiuixTheme.textStyles.body1
+                        text = "Aplikasi dihentikan sebelum backup dan restore. Data login ditulis kembali ke folder aplikasi yang sama.",
+                        color = FoundSubColors.Text
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Lokasi arsip: ${settings.backupRoot}",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        style = MiuixTheme.textStyles.body2
+                        text = "Arsip baru masuk ke penyimpanan Found Sub. Cadangan lama tetap bisa dipulihkan.",
+                        color = FoundSubColors.Muted
                     )
                     Text(
-                        text = "Engine ${probe.engine.ifBlank { "1.0.7" }} · ARM64",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        style = MiuixTheme.textStyles.body2
+                        text = "Engine ${probe.engine.ifBlank { "1.1.0" }} · ARM64",
+                        color = FoundSubColors.Muted
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Setelah factory reset, sebagian aplikasi yang memakai Android Keystore tetap meminta masuk ulang karena kunci perangkat ikut terhapus.",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        style = MiuixTheme.textStyles.body2
+                        color = FoundSubColors.Muted
                     )
                 }
             }

@@ -20,22 +20,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import id.yans.emc4backup.data.BackupArchive
 import id.yans.emc4backup.data.JobProgress
+import id.yans.emc4backup.ui.FoundHeader
+import id.yans.emc4backup.ui.FoundPanel
+import id.yans.emc4backup.ui.FoundSubColors
 import id.yans.emc4backup.ui.components.AppIcon
 import id.yans.emc4backup.ui.components.JobBanner
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
 fun ArchiveScreen(
@@ -47,7 +44,6 @@ fun ArchiveScreen(
     onDelete: (BackupArchive) -> Unit,
     onRefresh: () -> Unit
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
     var pendingRestore by remember { mutableStateOf<BackupArchive?>(null) }
     var pendingDelete by remember { mutableStateOf<BackupArchive?>(null) }
     val restoreSummary = pendingRestore?.let {
@@ -56,49 +52,37 @@ fun ArchiveScreen(
     val deleteSummary = pendingDelete?.id ?: "Arsip ini akan dihapus."
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
+        FoundHeader(
             title = "Arsip",
-            largeTitle = "Arsip",
             subtitle = "${archives.size} cadangan tersimpan",
-            scrollBehavior = scrollBehavior,
-            actions = {
-                TextButton(text = "Muat", onClick = onRefresh)
-            }
+            trailing = { TextButton(text = "Muat", onClick = onRefresh) }
         )
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
             item { JobBanner(progress = progress, onDismiss = {}) }
             if (archives.isEmpty()) {
                 item {
-                    Card(
+                    FoundPanel(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        insideMargin = PaddingValues(18.dp)
+                            .padding(16.dp)
                     ) {
-                        Text("Belum ada arsip", style = MiuixTheme.textStyles.title3)
+                        Text("Belum ada arsip", color = FoundSubColors.Text)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Hasil backup disimpan di /data/media/0/EMC4Backup.",
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.body2
+                            text = "Hasil backup Found Sub tersimpan di perangkat ini.",
+                            color = FoundSubColors.Muted
                         )
                     }
                 }
             }
             items(archives, key = { it.path }) { archive ->
-                Card(
+                FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
-                    showIndication = true,
-                    onClick = { if (!jobRunning) pendingRestore = archive }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -106,19 +90,17 @@ fun ArchiveScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(formatTime(archive.createdAt), style = MiuixTheme.textStyles.title3)
+                            Text(formatTime(archive.createdAt), color = FoundSubColors.Text)
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = archive.id,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                style = MiuixTheme.textStyles.body2,
+                                color = FoundSubColors.Muted,
                                 maxLines = 1
                             )
                         }
                         Text(
                             text = formatBytes(archive.bytes),
-                            color = MiuixTheme.colorScheme.primary,
-                            style = MiuixTheme.textStyles.body1
+                            color = FoundSubColors.Cyan
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -137,15 +119,13 @@ fun ArchiveScreen(
                             text = archive.apps.joinToString(", ") {
                                 it.label.ifBlank { it.packageName }
                             },
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.body2,
+                            color = FoundSubColors.Muted,
                             maxLines = 2
                         )
                     } else {
                         Text(
                             text = "${archive.appCount} aplikasi",
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.body2
+                            color = FoundSubColors.Muted
                         )
                     }
                     Spacer(Modifier.height(12.dp))

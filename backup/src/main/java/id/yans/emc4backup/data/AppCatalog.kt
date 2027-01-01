@@ -22,17 +22,12 @@ object AppCatalog {
                 if (info.packageName == context.packageName) return@mapNotNull null
                 val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 if (system && !includeSystem) return@mapNotNull null
-                val version = try {
-                    pm.getPackageInfo(info.packageName, 0).versionName ?: ""
-                } catch (_: Exception) {
-                    ""
-                }
                 InstalledApp(
                     packageName = info.packageName,
                     label = pm.getApplicationLabel(info)?.toString()?.ifBlank { info.packageName }
                         ?: info.packageName,
                     systemApp = system,
-                    versionName = version
+                    versionName = ""
                 )
             }.sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
         }

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,10 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventDispatcherOwner
@@ -36,13 +37,13 @@ import id.yans.emc4backup.data.InstalledApp
 import id.yans.emc4backup.data.ProbeStatus
 import id.yans.emc4backup.service.BackupJobService
 import id.yans.emc4backup.ui.BackupIcons
+import id.yans.emc4backup.ui.FoundBackground
 import id.yans.emc4backup.ui.screens.AppsScreen
 import id.yans.emc4backup.ui.screens.ArchiveScreen
 import id.yans.emc4backup.ui.screens.HomeScreen
 import id.yans.emc4backup.ui.screens.LogScreen
 import id.yans.emc4backup.ui.screens.SettingsScreen
 import kotlinx.coroutines.launch
-import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
@@ -65,15 +66,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val controller = remember {
                 ThemeController(
-                    ColorSchemeMode.MonetSystem,
-                    keyColor = Color(0xFF3482FF)
+                    ColorSchemeMode.Dark,
+                    keyColor = Color(0xFF7C5CFF)
                 )
             }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides (this as NavigationEventDispatcherOwner)
             ) {
                 MiuixTheme(controller = controller) {
-                    BackupRoot(onNeedNotifyPermission = { requestNotifyPermission() })
+                    FoundBackground {
+                        BackupRoot(onNeedNotifyPermission = { requestNotifyPermission() })
+                    }
                 }
             }
         }
@@ -137,6 +140,7 @@ private fun BackupRoot(onNeedNotifyPermission: () -> Unit) {
     val tabs = BackupTab.entries
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         bottomBar = {
             FloatingNavigationBar(
                 horizontalOutSidePadding = 16.dp,

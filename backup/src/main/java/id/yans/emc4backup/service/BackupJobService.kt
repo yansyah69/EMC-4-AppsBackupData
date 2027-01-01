@@ -37,6 +37,7 @@ class BackupJobService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var progressJob: Job? = null
     private var lastNotifiedPackage: String = ""
+    @Volatile private var jobActive = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -54,6 +55,11 @@ class BackupJobService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        if (jobActive || BackupEngine.progress.value.running) {
+            AppLog.warn("service", message = "Proses lain masih berjalan.")
+            return START_NOT_STICKY
+        }
+        jobActive = true
         acquireWakeLock()
         watchProgress()
 
@@ -84,8 +90,9 @@ class BackupJobService : Service() {
                 progressJob?.cancel()
                 postResultNotification(BackupEngine.progress.value)
                 releaseWakeLock()
+                jobActive = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+                stopSelf()
             }
         }
         return START_NOT_STICKY

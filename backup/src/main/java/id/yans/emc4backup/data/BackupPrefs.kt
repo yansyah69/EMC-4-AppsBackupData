@@ -13,8 +13,7 @@ object BackupPrefs {
             SpeedMode.KILAT
         }
         return BackupSettings(
-            backupRoot = p.getString("root", BackupEngine.DEFAULT_BACKUP_ROOT)
-                ?: BackupEngine.DEFAULT_BACKUP_ROOT,
+            backupRoot = migratedRoot(p.getString("root", BackupEngine.DEFAULT_BACKUP_ROOT)),
             speedMode = mode,
             flags = BackupFlags(
                 includeApk = p.getBoolean("apk", true),
@@ -25,6 +24,14 @@ object BackupPrefs {
                 includeSystemApps = p.getBoolean("system", false)
             )
         )
+    }
+
+    private fun migratedRoot(saved: String?): String {
+        val root = saved?.trim().orEmpty()
+        if (root.isBlank() || root == BackupEngine.LEGACY_BACKUP_ROOT) {
+            return BackupEngine.DEFAULT_BACKUP_ROOT
+        }
+        return root
     }
 
     fun save(context: Context, settings: BackupSettings) {

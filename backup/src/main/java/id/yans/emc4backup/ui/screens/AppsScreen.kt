@@ -1,5 +1,6 @@
 package id.yans.emc4backup.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -19,24 +19,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import id.yans.emc4backup.data.InstalledApp
 import id.yans.emc4backup.data.JobProgress
+import id.yans.emc4backup.ui.FoundHeader
+import id.yans.emc4backup.ui.FoundPanel
+import id.yans.emc4backup.ui.FoundSubColors
 import id.yans.emc4backup.ui.components.AppIcon
 import id.yans.emc4backup.ui.components.JobBanner
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun AppsScreen(
@@ -51,7 +48,6 @@ fun AppsScreen(
     onClear: () -> Unit,
     onBackup: () -> Unit
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
     var query by remember { mutableStateOf("") }
     val filtered = remember(apps, query) {
         val q = query.trim().lowercase()
@@ -61,16 +57,12 @@ fun AppsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
+        FoundHeader(
             title = "Aplikasi",
-            largeTitle = "Aplikasi",
-            subtitle = "${selected.size} dipilih · ${filtered.size} tampil",
-            scrollBehavior = scrollBehavior
+            subtitle = "${selected.size} dipilih · ${filtered.size} tampil"
         )
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             item { JobBanner(progress = progress, onDismiss = {}) }
@@ -83,7 +75,7 @@ fun AppsScreen(
                     onExpandedChange = { },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     label = "Cari aplikasi"
                 )
             }
@@ -104,43 +96,47 @@ fun AppsScreen(
             }
             if (filtered.isEmpty()) {
                 item {
-                    Card(
+                    FoundPanel(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        insideMargin = PaddingValues(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text("Tidak ada aplikasi yang cocok.", style = MiuixTheme.textStyles.body1)
+                        Text("Tidak ada aplikasi yang cocok.", color = FoundSubColors.Text)
                     }
                 }
             }
             items(filtered, key = { it.packageName }) { app ->
                 val checked = app.packageName in selected
-                Card(
+                FoundPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 3.dp),
-                    insideMargin = PaddingValues(0.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { onToggle(app.packageName) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    BasicComponent(
-                        title = app.label,
-                        summary = app.packageName + if (app.systemApp) " · sistem" else "",
-                        startAction = {
-                            AppIcon(
-                                packageName = app.packageName,
-                                labelHint = app.label,
-                                modifier = Modifier.padding(end = 12.dp),
-                                size = 40.dp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(
+                            packageName = app.packageName,
+                            labelHint = app.label,
+                            size = 40.dp
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            Text(app.label, color = FoundSubColors.Text, maxLines = 1)
+                            Text(
+                                text = app.packageName + if (app.systemApp) " · sistem" else "",
+                                color = FoundSubColors.Muted,
+                                maxLines = 1
                             )
-                        },
-                        endActions = {
-                            Checkbox(
-                                state = if (checked) ToggleableState.On else ToggleableState.Off,
-                                onClick = { onToggle(app.packageName) }
-                            )
-                        },
-                        onClick = { onToggle(app.packageName) }
-                    )
+                        }
+                        Checkbox(
+                            state = if (checked) ToggleableState.On else ToggleableState.Off,
+                            onClick = { onToggle(app.packageName) }
+                        )
+                    }
                 }
             }
         }

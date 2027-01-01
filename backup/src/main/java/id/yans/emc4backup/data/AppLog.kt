@@ -38,7 +38,7 @@ object AppLog {
             logFile = file
             _entries.value = readFile(file)
         }
-        info("app", message = "EMC4 Backup siap. Log dimulai.")
+        info("app", message = "Found Sub siap. Log dimulai.")
     }
 
     fun info(action: String, packageName: String = "", label: String = "", message: String) {
