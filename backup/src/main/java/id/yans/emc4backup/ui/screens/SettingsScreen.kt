@@ -154,7 +154,7 @@ fun SettingsScreen(
                         color = FoundSubColors.Muted
                     )
                     Text(
-                        text = "Engine ${probe.engine.ifBlank { "1.1.0" }} · ARM64",
+                        text = "Engine ${probe.engine.ifBlank { "1.1.1" }} · ARM64",
                         color = FoundSubColors.Muted
                     )
                     Spacer(Modifier.height(8.dp))

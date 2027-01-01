@@ -30,6 +30,7 @@ bash "$ENGINE" backup "$PKG" "$ARCHIVE" kilat "apk,obb,ext,media"
 test -f "$ARCHIVE/$PKG/meta.json"
 test -f "$ARCHIVE/$PKG/data_ce.tar"
 test -f "$ARCHIVE/$PKG/apk/base.apk"
+tar -tf "$ARCHIVE/$PKG/data_ce.tar" | grep 'shared_prefs/auth.xml' >/dev/null
 
 # Mutate live data, then restore and confirm login/session files return.
 printf 'token=logged-out\n' > "$DATA_CE/shared_prefs/auth.xml"

@@ -15,7 +15,7 @@
 set -eu
 set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.1.0"
+ENGINE_VERSION="1.1.1"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
@@ -88,8 +88,9 @@ force_stop() {
   _pkg="$1"
   if android_mode; then
     am force-stop "$_pkg" >/dev/null 2>&1 || true
-    # Give the process a brief moment to flush SharedPreferences / SQLite WAL.
-    sleep 0.4 2>/dev/null || sleep 1
+    am force-stop --user 0 "$_pkg" >/dev/null 2>&1 || true
+    # SharedPreferences and SQLite WAL need a moment to flush after the process dies.
+    sleep 1 2>/dev/null || sleep 1
     sync 2>/dev/null || true
   fi
 }
@@ -284,6 +285,53 @@ count_files() {
   fi
 }
 
+dir_context() {
+  local _path _ctx
+  _path="$1"
+  _ctx="$(stat -c '%C' "$_path" 2>/dev/null || true)"
+  if [ -z "$_ctx" ] || [ "$_ctx" = "?" ]; then
+    _ctx="$(ls -Zd "$_path" 2>/dev/null | awk '{print $1}')"
+  fi
+  case "$_ctx" in
+    u:object_r:*|u:r:*) printf '%s' "$_ctx" ;;
+  esac
+}
+
+dir_mode() {
+  local _path _mode
+  _path="$1"
+  _mode="$(stat -c '%a' "$_path" 2>/dev/null || true)"
+  case "$_mode" in
+    [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) printf '%s' "$_mode" ;;
+  esac
+}
+
+archive_listing() {
+  local _archive _compressor
+  _archive="$1"
+  _compressor="$2"
+  case "$_compressor" in
+    zstd) zstd -d -q -c "$_archive" | tar -tf - ;;
+    lz4) lz4 -d -q -c "$_archive" | tar -tf - ;;
+    gzip) gzip -dc "$_archive" | tar -tf - ;;
+    *) tar -tf "$_archive" ;;
+  esac
+}
+
+archive_has() {
+  local _archive _compressor _needle
+  _archive="$1"
+  _compressor="$2"
+  _needle="$3"
+  archive_listing "$_archive" "$_compressor" 2>/dev/null | grep "$_needle" >/dev/null
+}
+
+first_file() {
+  local _path
+  _path="$1"
+  find "$_path" -type f 2>/dev/null | sed -n '1p'
+}
+
 ensure_app_dir() {
   local _parent _pkg _uid _target
   _parent="$1"
@@ -337,16 +385,19 @@ copy_dir_contents() {
   mkdir -p "$_to"
   [ -d "$_from" ] || return 1
   # Salin isi folder, termasuk berkas tersembunyi, tanpa mengganti inode folder tujuan.
+  # cp lebih andal di toybox daripada tar yang membaca dari pipe.
+  if cp -a "$_from"/. "$_to"/ 2>/dev/null; then
+    return 0
+  fi
   if ( cd "$_from" && tar -cf - . ) | ( cd "$_to" && tar -xf - ); then
     return 0
   fi
-  cp -a "$_from"/. "$_to"/ 2>/dev/null && return 0
   cp -R "$_from"/. "$_to"/
 }
 
 restore_archive_into() {
   local _archive _parent _pkg _compressor _uid _kind
-  local _target _bak _tmp _src
+  local _target _bak _tmp _src _ctx _mode _inode
   _archive="$1"
   _parent="$2"
   _pkg="$3"
@@ -364,6 +415,14 @@ restore_archive_into() {
   # Folder data aplikasi harus tetap inode yang sama. Kalau foldernya diganti,
   # Android bisa mengosongkan data saat aplikasi dibuka, lalu sesi login hilang.
   ensure_app_dir "$_parent" "$_pkg" "$_uid"
+  _ctx=""
+  _mode=""
+  _inode=""
+  if android_mode; then
+    _ctx="$(dir_context "$_target")"
+    _mode="$(dir_mode "$_target")"
+    _inode="$(stat -c '%i' "$_target" 2>/dev/null || true)"
+  fi
   rm -rf "$_bak" "$_tmp"
   mkdir -p "$_bak" "$_tmp"
   move_dir_contents "$_target" "$_bak"
@@ -388,10 +447,25 @@ restore_archive_into() {
   fi
 
   case "$_kind" in
-    ce) fix_ce_owner "$_pkg" "$_uid" ;;
-    de) fix_de_owner "$_pkg" "$_uid" ;;
+    ce) fix_ce_owner "$_pkg" "$_uid" "$_ctx" "$_mode" || {
+      rollback_dir_contents "$_target" "$_bak"
+      rm -rf "$_bak" "$_tmp"
+      return 1
+    } ;;
+    de) fix_de_owner "$_pkg" "$_uid" "$_ctx" "$_mode" || {
+      rollback_dir_contents "$_target" "$_bak"
+      rm -rf "$_bak" "$_tmp"
+      return 1
+    } ;;
     *) fix_media_owner "$_pkg" "$_uid" "$_kind" ;;
   esac
+  if android_mode && [ -n "$_inode" ]; then
+    if [ "$(stat -c '%i' "$_target" 2>/dev/null || true)" != "$_inode" ]; then
+      rollback_dir_contents "$_target" "$_bak"
+      rm -rf "$_bak" "$_tmp"
+      return 1
+    fi
+  fi
   rm -rf "$_bak" "$_tmp"
   return 0
 }
@@ -410,30 +484,66 @@ detect_archive_compressor() {
   fi
 }
 
+fix_app_data() {
+  local _target _uid _ctx _mode _sample _owner _now
+  _target="$1"
+  _uid="$2"
+  _ctx="$3"
+  _mode="$4"
+  [ -d "$_target" ] || return 1
+  chown -hR "$_uid:$_uid" "$_target" || return 1
+  if [ -n "$_mode" ]; then
+    chmod "$_mode" "$_target" 2>/dev/null || true
+  else
+    chmod 700 "$_target" 2>/dev/null || true
+  fi
+  if android_mode; then
+    # restorecon tanpa konteks tersimpan bisa memberi kategori MCS yang salah.
+    # Konteks folder asli dipakai lagi supaya aplikasi bisa membaca shared_prefs.
+    restorecon -R -F -D "$_target" >/dev/null 2>&1 || restorecon -R -F "$_target" >/dev/null 2>&1 || true
+    if [ -n "$_ctx" ]; then
+      chcon -hR "$_ctx" "$_target" >/dev/null 2>&1 || return 1
+    fi
+    if [ -d "$_target/cache" ]; then
+      chown -hR "$_uid:${_uid}_cache" "$_target/cache" 2>/dev/null || \
+        chown -hR "$_uid:$_uid" "$_target/cache" 2>/dev/null || true
+    fi
+    if [ -d "$_target/code_cache" ]; then
+      chown -hR "$_uid:${_uid}_cache" "$_target/code_cache" 2>/dev/null || \
+        chown -hR "$_uid:$_uid" "$_target/code_cache" 2>/dev/null || true
+    fi
+  fi
+  _owner="$(stat -c '%u' "$_target" 2>/dev/null || true)"
+  [ "$_owner" = "$_uid" ] || return 1
+  _sample="$(first_file "$_target")"
+  if [ -n "$_sample" ]; then
+    _owner="$(stat -c '%u' "$_sample" 2>/dev/null || true)"
+    [ "$_owner" = "$_uid" ] || return 1
+  fi
+  if android_mode && [ -n "$_ctx" ]; then
+    _now="$(dir_context "$_sample")"
+    [ -n "$_now" ] || _now="$(dir_context "$_target")"
+    [ "$_now" = "$_ctx" ] || return 1
+  fi
+  return 0
+}
+
 fix_ce_owner() {
-  local _pkg _uid _target
+  local _pkg _uid _ctx _mode
   _pkg="$1"
   _uid="$2"
-  _target="$DATA_CE/$_pkg"
-  [ -d "$_target" ] || return 0
-  chown -R "$_uid:$_uid" "$_target" 2>/dev/null || true
-  chmod 771 "$_target" 2>/dev/null || true
-  if android_mode; then
-    restorecon -R -F "$_target" >/dev/null 2>&1 || true
-  fi
+  _ctx="${3:-}"
+  _mode="${4:-}"
+  fix_app_data "$DATA_CE/$_pkg" "$_uid" "$_ctx" "$_mode"
 }
 
 fix_de_owner() {
-  local _pkg _uid _target
+  local _pkg _uid _ctx _mode
   _pkg="$1"
   _uid="$2"
-  _target="$DATA_DE/$_pkg"
-  [ -d "$_target" ] || return 0
-  chown -R "$_uid:$_uid" "$_target" 2>/dev/null || true
-  chmod 771 "$_target" 2>/dev/null || true
-  if android_mode; then
-    restorecon -R -F "$_target" >/dev/null 2>&1 || true
-  fi
+  _ctx="${3:-}"
+  _mode="${4:-}"
+  fix_app_data "$DATA_DE/$_pkg" "$_uid" "$_ctx" "$_mode"
 }
 
 fix_media_owner() {
@@ -785,6 +895,9 @@ do_backup() {
   if [ -d "$DATA_CE/$_pkg" ]; then
     tar_create "$DATA_CE" "$_pkg" "$_partial/data_ce.$_ext" "$_compressor" "$_exclude_cache" || fail "$_pkg" "data_ce_failed"
     [ -f "$_partial/data_ce.$_ext" ] || fail "$_pkg" "data_ce_missing"
+    if [ -d "$DATA_CE/$_pkg/shared_prefs" ]; then
+      archive_has "$_partial/data_ce.$_ext" "$_compressor" "shared_prefs" || fail "$_pkg" "login_data_missing"
+    fi
   fi
 
   progress 50 100 "$_pkg" "data_de"
@@ -924,7 +1037,7 @@ do_restore() {
   if [ -f "$_src/data_ce.$_ext" ] && [ "${_files:-0}" -le 0 ]; then
     fail "$_pkg" "restore_ce_empty"
   fi
-  printf 'DATA %s files=%s\n' "$_pkg" "${_files:-0}"
+  printf 'DATA %s files=%s uid=%s\n' "$_pkg" "${_files:-0}" "$_uid"
   progress 100 100 "$_pkg" "done"
   printf 'OK %s restored\n' "$_pkg"
 }
