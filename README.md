@@ -2,13 +2,13 @@
 
 Aplikasi root ARM64 untuk cadangan dan pemulihan data aplikasi secara penuh. Nama tampilan: **Found Sub**.
 
-Versi saat ini: **1.1.1** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
+Versi saat ini: **1.1.2** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
 
 ## Unduh
 
-- APK: [releases/FoundSub_1.1.1_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.1.1_arm64.apk)
-- SHA-256: `e6d42324c20eaeb1d261546699886d77ddc249d36e43a6532e77a8c1c1cd50b7`
-- Berkas checksum: [releases/FoundSub_1.1.1_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.1.1_arm64.apk.sha256)
+- APK: [releases/FoundSub_1.1.2_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.1.2_arm64.apk)
+- SHA-256: `98b77c79ae8de3dbae5484b073166e0fe7c824d139dbed77549a5600406a98f5`
+- Berkas checksum: [releases/FoundSub_1.1.2_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.1.2_arm64.apk.sha256)
 
 APK ini debug-signed. Butuh root dan perangkat ARM64.
 
@@ -17,7 +17,7 @@ APK ini debug-signed. Butuh root dan perangkat ARM64.
 - UI gelap future-anime, tanpa animasi berat, supaya daftar aplikasi tetap mulus.
 - Backup/restore cepat: mode **Kilat** (tar tanpa kompresi) dan **Turbo** (zstd/lz4/gzip).
 - Menyimpan data CE/DE, APK, Android/data, OBB, dan media agar sesi login aplikasi tetap ada setelah restore di perangkat yang sama.
-- Restore menulis data ke folder aplikasi yang sudah ada, lalu mengembalikan pemilik file dan label SELinux supaya sesi login tetap terbaca.
+- Restore memakai folder data yang sudah dibuat sistem, menjaga inode folder itu, lalu mengembalikan pemilik file, mode `0700`, dan label SELinux supaya sesi login tetap terbaca.
 - Backup gagal jika folder `shared_prefs` ada tetapi tidak masuk ke arsip.
 - Restore split APK memakai `cmd package` dan sesi PackageInstaller jika `pm install-multiple` tidak tersedia.
 - Notifikasi progres per aplikasi, tab Log, dan logo aplikasi.
