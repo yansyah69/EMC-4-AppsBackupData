@@ -15,7 +15,7 @@
 set -eu
 set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.2.1"
+ENGINE_VERSION="1.2.3"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
@@ -1128,7 +1128,9 @@ do_delete() {
       [ -f "$_target/manifest.json" ] || [ -f "$_target/meta.json" ] || fail "delete" "unsafe_path"
       ;;
   esac
-  rm -rf "$_target"
+  rm -rf "$_target" || fail "delete" "remove_failed"
+  [ ! -e "$_target" ] || fail "delete" "still_exists"
+  sync 2>/dev/null || true
   printf 'OK delete\n'
 }
 

@@ -156,9 +156,10 @@ object BackupEngine {
             return@withContext false
         }
         if (!ensureEngine(context)) return@withContext false
+        val quoted = RootShell.shellQuote(archive.path)
         val res = RootShell.exec(
-            "sh ${RootShell.shellQuote(ENGINE_PATH)} delete ${RootShell.shellQuote(archive.path)}",
-            timeoutMs = 20000L
+            "sh ${RootShell.shellQuote(ENGINE_PATH)} delete $quoted && [ ! -e $quoted ]",
+            timeoutMs = 15 * 60 * 1000L
         )
         val ok = res.isSuccess && res.stdout.contains("OK delete")
         if (ok) {
@@ -269,7 +270,7 @@ object BackupEngine {
         val manifest = JSONObject()
             .put("id", archiveId)
             .put("created_at", System.currentTimeMillis() / 1000L)
-            .put("engine", "1.2.1")
+            .put("engine", "1.2.3")
             .put("abi", "arm64-v8a")
             .put("mode", settings.speedMode.id)
             .put("flags", settings.flags.toEngineFlags())

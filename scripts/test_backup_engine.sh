@@ -60,6 +60,10 @@ printf 'token=logged-out\n' > "$DATA_CE/shared_prefs/auth.xml"
 bash "$ENGINE" restore "$PKG" "$ARCHIVE-turbo" "apk,obb,ext,media"
 grep -q 'session-keep-login' "$DATA_CE/shared_prefs/auth.xml"
 
+# Deleting an archive must remove the folder.
+bash "$ENGINE" delete "$ARCHIVE/$PKG"
+test ! -e "$ARCHIVE/$PKG"
+
 # Reject unsafe package names.
 if bash "$ENGINE" backup '../evil' "$ARCHIVE" kilat "apk"; then
   echo "unsafe package was accepted" >&2
