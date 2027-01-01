@@ -15,7 +15,7 @@
 set -eu
 set -o pipefail 2>/dev/null || true
 
-ENGINE_VERSION="1.1.3"
+ENGINE_VERSION="1.2.1"
 SELF_PKG="id.yans.emc4backup"
 FS_ROOT="${EMC4_FS_ROOT:-}"
 PATH="/system/bin:/system/xbin:/vendor/bin:/product/bin:${PATH:-}"
@@ -352,18 +352,23 @@ first_file() {
 }
 
 ensure_app_dir() {
-  local _parent _pkg _uid _target
+  local _parent _pkg _uid _kind _target
   _parent="$1"
   _pkg="$2"
   _uid="$3"
+  _kind="${4:-ce}"
   _target="$_parent/$_pkg"
-  if android_mode; then
-    # Folder data harus dibuat sistem. mkdir sendiri bisa membuat inode
-    # dan kebijakan enkripsi yang salah, lalu Android mengosongkan data saat aplikasi dibuka.
-    [ -d "$_target" ] || return 1
-    return 0
-  fi
-  mkdir -p "$_target"
+  case "$_kind" in
+    ce|de)
+      if android_mode; then
+        # Folder data internal harus dibuat sistem. mkdir sendiri bisa membuat inode
+        # dan kebijakan enkripsi yang salah, lalu Android mengosongkan data saat aplikasi dibuka.
+        [ -d "$_target" ] || return 1
+        return 0
+      fi
+      ;;
+  esac
+  mkdir -p "$_target" || return 1
   if is_numeric_uid "$_uid"; then
     chown "$_uid:$_uid" "$_target" 2>/dev/null || true
   fi
@@ -456,15 +461,24 @@ restore_archive_into() {
     ce|de) _keep=1 ;;
   esac
   if android_mode; then
-    [ -d "$_target" ] || return 1
-    _ctx="$(dir_context "$_target")"
-    _mode="$(dir_mode "$_target")"
-    _inode="$(stat -c '%i' "$_target" 2>/dev/null || true)"
-    if [ -L "$_target/lib" ]; then
-      _lib="$(readlink "$_target/lib" 2>/dev/null || true)"
-    fi
+    case "$_kind" in
+      ce|de)
+        [ -d "$_target" ] || return 1
+        _ctx="$(dir_context "$_target")"
+        _mode="$(dir_mode "$_target")"
+        _inode="$(stat -c '%i' "$_target" 2>/dev/null || true)"
+        if [ -L "$_target/lib" ]; then
+          _lib="$(readlink "$_target/lib" 2>/dev/null || true)"
+        fi
+        ;;
+      *)
+        # Android/data, OBB, dan media boleh dibuat ulang. Folder itu tidak
+        # memakai inode installd seperti data internal aplikasi.
+        mkdir -p "$_target" || return 1
+        ;;
+    esac
   fi
-  ensure_app_dir "$_parent" "$_pkg" "$_uid" || return 1
+  ensure_app_dir "$_parent" "$_pkg" "$_uid" "$_kind" || return 1
   rm -rf "$_bak" "$_tmp"
   mkdir -p "$_bak" "$_tmp"
   move_dir_contents "$_target" "$_bak" "$_keep"
@@ -506,7 +520,7 @@ restore_archive_into() {
     } ;;
     *) fix_media_owner "$_pkg" "$_uid" "$_kind" ;;
   esac
-  if android_mode && [ -n "$_inode" ]; then
+  if android_mode && [ "$_keep" = "1" ] && [ -n "$_inode" ]; then
     if [ "$(stat -c '%i' "$_target" 2>/dev/null || true)" != "$_inode" ]; then
       rollback_dir_contents "$_target" "$_bak"
       rm -rf "$_bak" "$_tmp"
