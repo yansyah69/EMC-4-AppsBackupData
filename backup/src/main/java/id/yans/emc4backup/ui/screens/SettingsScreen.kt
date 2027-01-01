@@ -121,7 +121,7 @@ fun SettingsScreen(
                 FoundPanel(modifier = Modifier.fillMaxWidth(), color = FoundSubColors.Card) {
                     Text("Found Sub menjaga folder data aplikasi saat restore.", color = FoundSubColors.Text)
                     Spacer(Modifier.height(6.dp))
-                    Text("Engine ${probe.engine.ifBlank { "1.1.3" }} · ARM64", color = FoundSubColors.Muted)
+                    Text("Engine ${probe.engine.ifBlank { "1.2.1" }} · ARM64", color = FoundSubColors.Muted)
                 }
             }
         }
