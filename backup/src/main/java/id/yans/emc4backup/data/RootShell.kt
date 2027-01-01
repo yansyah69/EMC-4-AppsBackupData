@@ -16,13 +16,19 @@ data class ShellResult(
 }
 
 object RootShell {
+    private val suLock = Any()
+    @Volatile private var suMode: SuMode? = null
+
+    private enum class SuMode { MOUNT_MASTER, LONG_MOUNT_MASTER, NSENTER, PLAIN }
+
+    private const val DATA_PROBE = "id -u; ls -1 /data/user/0 2>/dev/null | wc -l"
 
     fun shellQuote(value: String): String =
         "'" + value.replace("'", "'\\''") + "'"
 
     suspend fun exec(command: String, timeoutMs: Long = 8000L): ShellResult =
         withContext(Dispatchers.IO) {
-            runProcess(arrayOf("su", "-c", command), timeoutMs)
+            runProcess(suCommand(command), timeoutMs)
         }
 
     suspend fun isRootAvailable(): Boolean {
@@ -36,7 +42,7 @@ object RootShell {
         onLine: (String) -> Unit
     ): ShellResult = withContext(Dispatchers.IO) {
         try {
-            val process = ProcessBuilder("su", "-c", command)
+            val process = ProcessBuilder(*suCommand(command))
                 .redirectErrorStream(false)
                 .start()
             val stdout = StringBuilder()
@@ -80,7 +86,7 @@ object RootShell {
                 tmp.writeBytes(scriptBytes)
                 val cmd = "mkdir -p ${shellQuote(File(destPath).parent ?: "/data/local/tmp")} && " +
                     "cat > ${shellQuote(destPath)} && chmod 0755 ${shellQuote(destPath)}"
-                val process = ProcessBuilder("su", "-c", cmd).start()
+                val process = ProcessBuilder(*suCommand(cmd)).start()
                 val drainOut = thread(isDaemon = true) { process.inputStream.bufferedReader().readText() }
                 val drainErr = thread(isDaemon = true) { process.errorStream.bufferedReader().readText() }
                 process.outputStream.use { os ->
@@ -108,7 +114,7 @@ object RootShell {
             try {
                 val tmp = "$path.tmp"
                 val cmd = "cat > ${shellQuote(tmp)} && mv ${shellQuote(tmp)} ${shellQuote(path)}"
-                val process = ProcessBuilder("su", "-c", cmd).start()
+                val process = ProcessBuilder(*suCommand(cmd)).start()
                 val drainOut = thread(isDaemon = true) { process.inputStream.bufferedReader().readText() }
                 val drainErr = thread(isDaemon = true) { process.errorStream.bufferedReader().readText() }
                 process.outputStream.use { os ->
@@ -128,6 +134,51 @@ object RootShell {
                 false
             }
         }
+
+    private fun suCommand(command: String): Array<String> {
+        return when (detectSuMode()) {
+            SuMode.MOUNT_MASTER -> arrayOf("su", "-mm", "-c", command)
+            SuMode.LONG_MOUNT_MASTER -> arrayOf("su", "--mount-master", "-c", command)
+            SuMode.NSENTER -> arrayOf(
+                "su",
+                "-c",
+                "nsenter --mount=/proc/1/ns/mnt sh -c ${shellQuote(command)}"
+            )
+            SuMode.PLAIN -> arrayOf("su", "-c", command)
+        }
+    }
+
+    private fun detectSuMode(): SuMode {
+        suMode?.let { return it }
+        synchronized(suLock) {
+            suMode?.let { return it }
+            var best = SuMode.PLAIN
+            var bestScore = -1
+            for (mode in SuMode.entries) {
+                val probe = when (mode) {
+                    SuMode.MOUNT_MASTER -> arrayOf("su", "-mm", "-c", DATA_PROBE)
+                    SuMode.LONG_MOUNT_MASTER -> arrayOf("su", "--mount-master", "-c", DATA_PROBE)
+                    SuMode.NSENTER -> arrayOf(
+                        "su",
+                        "-c",
+                        "nsenter --mount=/proc/1/ns/mnt sh -c ${shellQuote(DATA_PROBE)}"
+                    )
+                    SuMode.PLAIN -> arrayOf("su", "-c", DATA_PROBE)
+                }
+                val res = runProcess(probe, 5000L)
+                val lines = res.stdout.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                if (lines.none { it == "0" }) continue
+                val count = lines.lastOrNull()?.toIntOrNull() ?: 0
+                if (count > bestScore) {
+                    bestScore = count
+                    best = mode
+                }
+            }
+            suMode = best
+            AppLog.info("shell", message = "Root ${best.name}, folder data terlihat: $bestScore")
+            return best
+        }
+    }
 
     private fun runProcess(args: Array<String>, timeoutMs: Long): ShellResult {
         return try {
