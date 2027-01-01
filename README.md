@@ -2,19 +2,19 @@
 
 Aplikasi root ARM64 untuk cadangan dan pemulihan data aplikasi secara penuh. Nama tampilan: **Found Sub**.
 
-Versi saat ini: **1.2.1** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
+Versi saat ini: **1.2.2** · paket `id.yans.emc4backup` · ABI `arm64-v8a` · minSdk 33
 
 ## Unduh
 
-- APK: [releases/FoundSub_1.2.1_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.1_arm64.apk)
-- SHA-256: `db653981c1bdf68a00dc715aa1a5d5951894c34ef79d7b3b55928dcc813acdca`
-- Berkas checksum: [releases/FoundSub_1.2.1_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.1_arm64.apk.sha256)
+- APK: [releases/FoundSub_1.2.2_arm64.apk](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.2_arm64.apk)
+- SHA-256: `3d72e642a44f2f3ed62983e7543e7eb81832cb29b991e10bb8e8271f3580e28f`
+- Berkas checksum: [releases/FoundSub_1.2.2_arm64.apk.sha256](https://github.com/yansyah69/EMC-4-AppsBackupData/raw/main/releases/FoundSub_1.2.2_arm64.apk.sha256)
 
 APK ini debug-signed. Butuh root dan perangkat ARM64.
 
 ## Fitur
 
-- UI terang bergaya dashboard backup: ringkasan, aksi cepat, dan daftar aplikasi.
+- UI gelap di semua halaman: ringkasan, aksi cepat, daftar aplikasi, restore, log, dan setelan. Judul tidak tertutup status bar.
 - Backup/restore cepat: mode **Kilat** (tar tanpa kompresi) dan **Turbo** (zstd/lz4/gzip).
 - Menyimpan data CE/DE, APK, Android/data, OBB, dan media agar sesi login aplikasi tetap ada setelah restore di perangkat yang sama.
 - Restore memakai folder data internal yang sudah dibuat sistem, menjaga inode folder itu, lalu mengembalikan pemilik file, mode `0700`, dan label SELinux supaya sesi login tetap terbaca.

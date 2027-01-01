@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="backup_bg">#F7F5FC</color>
-    <color name="backup_bg_dark">#F7F5FC</color>
-    <color name="backup_accent">#0E8A84</color>
+    <color name="backup_bg">#0E1116</color>
+    <color name="backup_bg_dark">#0E1116</color>
+    <color name="backup_accent">#3DDCFF</color>
 </resources>
