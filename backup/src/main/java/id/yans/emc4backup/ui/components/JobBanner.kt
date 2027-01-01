@@ -13,12 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.yans.emc4backup.data.JobProgress
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
+import id.yans.emc4backup.ui.FoundPanel
+import id.yans.emc4backup.ui.FoundSubColors
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun JobBanner(
@@ -26,24 +25,15 @@ fun JobBanner(
     onDismiss: () -> Unit
 ) {
     if (!progress.running && !progress.finished) return
-    Card(
+    FoundPanel(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        insideMargin = PaddingValues(16.dp),
-        colors = CardDefaults.defaultColors(
-            color = if (progress.running) {
-                MiuixTheme.colorScheme.primaryContainer
-            } else if (progress.failCount > 0) {
-                MiuixTheme.colorScheme.errorContainer
-            } else {
-                MiuixTheme.colorScheme.surfaceContainer
-            }
-        )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(16.dp)
     ) {
         Text(
             text = progress.title.ifBlank { if (progress.running) "Sedang berjalan" else "Selesai" },
-            style = MiuixTheme.textStyles.title3
+            color = FoundSubColors.Text
         )
         Spacer(Modifier.height(6.dp))
         if (progress.running) {
@@ -62,8 +52,7 @@ fun JobBanner(
                         if (progress.stage.isNotBlank()) append(" · ${progress.stage}")
                         if (progress.total > 0) append(" · ${progress.current}/${progress.total}")
                     },
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    style = MiuixTheme.textStyles.body2
+                    color = FoundSubColors.Muted
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -71,12 +60,11 @@ fun JobBanner(
         } else {
             Text(
                 text = "Berhasil ${progress.successCount} · Gagal ${progress.failCount}",
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.body2
+                color = FoundSubColors.Muted
             )
             if (!progress.error.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(progress.error ?: "", color = MiuixTheme.colorScheme.error)
+                Text(progress.error ?: "", color = FoundSubColors.Danger)
             }
             Spacer(Modifier.height(8.dp))
             TextButton(text = "Tutup", onClick = onDismiss)
@@ -87,8 +75,7 @@ fun JobBanner(
                 progress.log.takeLast(4).forEach { line ->
                     Text(
                         text = line,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        style = MiuixTheme.textStyles.body2,
+                        color = FoundSubColors.Muted,
                         maxLines = 1
                     )
                 }

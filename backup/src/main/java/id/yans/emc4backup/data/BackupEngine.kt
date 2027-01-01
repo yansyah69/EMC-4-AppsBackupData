@@ -16,7 +16,8 @@ import java.util.Date
 import java.util.Locale
 
 object BackupEngine {
-    const val DEFAULT_BACKUP_ROOT = "/data/media/0/EMC4Backup"
+    const val DEFAULT_BACKUP_ROOT = "/data/media/0/FoundSub"
+    const val LEGACY_BACKUP_ROOT = "/data/media/0/EMC4Backup"
     private const val ENGINE_PATH = "/data/local/tmp/emc4backup.sh"
 
     private val _progress = MutableStateFlow(JobProgress())
@@ -38,7 +39,7 @@ object BackupEngine {
 
     fun isSafeArchivePath(path: String): Boolean {
         if (!isSafeBackupRoot(path)) return false
-        return path.contains("/EMC4Backup/")
+        return path.contains("/FoundSub/") || path.contains("/EMC4Backup/")
     }
 
     fun appLabel(context: Context, packageName: String): String {
@@ -97,19 +98,28 @@ object BackupEngine {
     }
 
     suspend fun listArchives(root: String): List<BackupArchive> = withContext(Dispatchers.IO) {
-        if (!isSafeBackupRoot(root)) return@withContext emptyList()
-        val listing = RootShell.exec(
-            "if [ -d ${RootShell.shellQuote(root)} ]; then ls -1 ${RootShell.shellQuote(root)}; fi",
-            timeoutMs = 8000L
-        )
-        if (!listing.isSuccess) return@withContext emptyList()
+        val roots = linkedSetOf<String>()
+        if (isSafeBackupRoot(root)) roots += root.trimEnd('/')
+        roots += DEFAULT_BACKUP_ROOT
+        roots += LEGACY_BACKUP_ROOT
         val archives = mutableListOf<BackupArchive>()
-        listing.stdout.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith(".") }
-            .forEach { name ->
-                readArchive("$root/$name")?.let(archives::add)
-            }
+        val seen = mutableSetOf<String>()
+        roots.forEach { archiveRoot ->
+            val listing = RootShell.exec(
+                "if [ -d ${RootShell.shellQuote(archiveRoot)} ]; then ls -1 ${RootShell.shellQuote(archiveRoot)}; fi",
+                timeoutMs = 8000L
+            )
+            if (!listing.isSuccess) return@forEach
+            listing.stdout.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.startsWith(".") }
+                .forEach { name ->
+                    val path = "$archiveRoot/$name"
+                    if (seen.add(path)) {
+                        readArchive(path)?.let(archives::add)
+                    }
+                }
+        }
         archives.sortedByDescending { it.createdAt }
     }
 
@@ -141,7 +151,7 @@ object BackupEngine {
     }
 
     suspend fun deleteArchive(context: Context, archive: BackupArchive): Boolean = withContext(Dispatchers.IO) {
-        if (!isSafeArchivePath(archive.path) && !archive.path.contains("/EMC4Backup/")) {
+        if (!isSafeArchivePath(archive.path)) {
             AppLog.warn("delete", message = "Path arsip ditolak: ${archive.path}")
             return@withContext false
         }
@@ -259,7 +269,7 @@ object BackupEngine {
         val manifest = JSONObject()
             .put("id", archiveId)
             .put("created_at", System.currentTimeMillis() / 1000L)
-            .put("engine", "1.0.7")
+            .put("engine", "1.1.0")
             .put("abi", "arm64-v8a")
             .put("mode", settings.speedMode.id)
             .put("flags", settings.flags.toEngineFlags())

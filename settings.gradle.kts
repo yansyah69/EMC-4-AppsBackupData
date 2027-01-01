@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EMC4Backup"
+rootProject.name = "FoundSub"
 include(":backup")
